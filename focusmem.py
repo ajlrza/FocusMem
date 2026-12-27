@@ -160,7 +160,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                 decay_anchor: bool = sample_curr > anchor[1].score
 
-                mean_curr_score = current_attention[0].score / len(current_attention)
+                mean_curr_score = sum(mem.score for mem in current_attention) / len(current_attention)
                 new_anchor_score = decay_compute(anchor[1].score, time, rate) if mean_curr_score > anchor[1].score else anchor[1].score
 
                 if (new_anchor_score <= 0):
@@ -179,7 +179,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                 decay_anchor: bool = current_attention.score > sample_anchor
 
-                mean_curr_score = sample_anchor / len(anchor[1])
+                mean_curr_score = sum(mem.score for mem in anchor[1]) / len(anchor[1])
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > current_attention.score else sample_anchor
 
                 if (new_anchor_score <= 0):
