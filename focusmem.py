@@ -147,7 +147,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
             current_mem[anchor[0]].score = attention
             return current_mem
             
-        except TypeError:
+        except AttributeError:
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
             # Such that, their value lies within compounding the focused attention, rather than variability of scores.
 
