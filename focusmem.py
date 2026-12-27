@@ -1,8 +1,8 @@
-import time, math, orjson, math
+import time, math, orjson
 import numpy as np
 from typing import Literal, Any
 from oai_template import ChatCompletion
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 @dataclass(slots=True)
 class Coordinates:
@@ -158,8 +158,6 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 sample_curr = current_attention[0].score
                 mean_curr_score = 0
 
-                decay_anchor: bool = sample_curr > anchor[1].score
-
                 mean_curr_score = sum(mem.score for mem in current_attention) / len(current_attention)
                 new_anchor_score = decay_compute(anchor[1].score, time, rate) if mean_curr_score > anchor[1].score else anchor[1].score
 
@@ -176,8 +174,6 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                 sample_anchor = anchor[1][0].score
                 mean_curr_score = 0
-
-                decay_anchor: bool = current_attention.score > sample_anchor
 
                 mean_curr_score = sum(mem.score for mem in anchor[1]) / len(anchor[1])
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > current_attention.score else sample_anchor
@@ -200,6 +196,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                 sample_curr = current_attention[0].score
                 sample_anchor = anchor[1][0].score
+
                 score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
 
                 if (score <= 0):
@@ -240,7 +237,7 @@ class Gate:
 
         self.time: float = time.time()
 
-        if (len(self.current_mem.items()) == 0):
+        if (not self.current_mem):
             # If none, gate object should skip adding it to the API schema.
             return None
 
@@ -262,6 +259,28 @@ class Gate:
 
         if not isinstance(new_attention, dict):
             print(f"{new_attention} is not a dictionary object.")
+            return False
+
+        schema_keys = ["output", "attention", "x", "y"]
+
+        for key in new_attention.keys():
+            if (key not in schema_keys):
+                print(f"{key} does not exist in the intended schema.")
+                return False
+
+        if (
+            not isinstance(new_attention["x"], float)
+            or
+            not isinstance(new_attention["y"], float)
+        ):
+            is_x_not_float: bool = not isinstance(new_attention["x"], float)
+            is_y_not_float: bool = not isinstance(new_attention["y"], float)
+
+            could_be_x: any | float = new_attention["x"] if is_x_not_float else False
+            could_be_y: any | float = new_attention["y"] if is_y_not_float else False
+
+            print(f"{could_be_x or could_be_y} is not a float number.")
+
             return False
 
         x: Any = new_attention["x"]
@@ -300,11 +319,6 @@ class Gate:
 
         xy: Coordinates = Coordinates(x=x, y=y)
 
-        if (isinstance(xy, Coordinates)):
-            print("X and Y coordinates has been structured into dataclass.")
-        else:
-            print("X and Y coordinates is not structured into dataclass.")
-
         if (new_attention["attention"] == False):
             return
         
@@ -323,16 +337,13 @@ class Gate:
             return False
 
         # Per attention push to memory, check the current attention anchor and it's score to decay.
-        anchor: tuple[str, Mem | list[Mem]] = None
-        decay_anchor: bool = False
+        anchor: tuple[str, Mem | list[Mem]]
 
-        try:
-            anchor = list(self.current_mem.items())[-1]
-        except:
-            print("No memory anchor, the memory is empty at the moment.")
+        if (not self.current_mem):
+            anchor = None
 
         # Fresh memory, not yet decayable so return early.
-        if (f"{xy.x},{xy.y}" not in self.current_mem.keys()):
+        if (f"{xy.x},{xy.y}" not in self.current_mem):
 
             self.current_mem[f"{xy.x},{xy.y}"] = Mem(
                 context_importance=xy.x,
@@ -345,7 +356,7 @@ class Gate:
 
         # An instance if the llm judges it the same as the other,
         # we will group them instead
-        elif (f"{xy.x},{xy.y}" in self.current_mem.keys()):
+        elif (f"{xy.x},{xy.y}" in self.current_mem):
 
             orig_holder = self.current_mem[f"{xy.x},{xy.y}"]
             merged: list[Mem] = []
@@ -364,7 +375,10 @@ class Gate:
 
             self.attention_count += 1
 
-        decayed_mem = decay(self.current_mem, anchor, xy, self.time, self.decay_rate)
-        self.current_mem = decayed_mem
+        if (anchor):
+            decayed_mem = decay(self.current_mem, anchor, xy, self.time, self.decay_rate)
+            self.current_mem = decayed_mem
+        else:
+            return
 
         return
