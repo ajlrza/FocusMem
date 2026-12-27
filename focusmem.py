@@ -128,7 +128,7 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
         
         return decayed_current_attention
 
-def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list[Mem]], current_attn: Mem | list[Mem], xy: Coordinates, time, rate):
+def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list[Mem]], xy: Coordinates, time, rate):
 
     current_attention: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
 
@@ -154,19 +154,24 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
             decay = 0.0
             
             if (isinstance(current_attention, list) and isinstance(anchor[1], Mem)):
+                
+                mean_curr_score = 0
+                decayable = []
 
-                for i in range(len(current_attention)):
 
-                    decay_anchor: bool = current_attention[i].score > anchor[1].score
-                    decay = decay_compute(anchor[1].score, time, rate) if decay_anchor else anchor[1].score
+                decay_anchor: bool = current_attention[i].score > anchor[1].score
+                decayable.append(current_attention[i].score if decay_anchor else anchor[1].score)
 
-                    if (decay <= 0):
-                        current_mem.pop(anchor[0][i])
-                        return
-                    elif (decay == anchor[1].score):
-                        continue
+                mean_curr_score = sum(decayable) / len(decayable)
+                new_anchor_score = decay_compute(anchor[1].score, time, rate) if mean_curr_score > anchor[1].score else anchor[1].score
 
-                    current_mem[anchor[0]].score = decay 
+                if (new_anchor_score <= 0):
+                    current_mem.pop(anchor[0][i])
+                    return
+                elif (new_anchor_score == anchor[1].score):
+                    return
+
+                current_mem[anchor[0]].score = decay
 
             elif (isinstance(anchor[1], list) and isinstance(current_attention, Mem)):
 
@@ -371,7 +376,7 @@ class Gate:
 
             self.attention_count += 1
 
-        decayed_mem = decay(self.current_mem, anchor, self.current_mem, xy, self.time, self.decay_rate)
+        decayed_mem = decay(self.current_mem, anchor, xy, self.time, self.decay_rate)
         self.current_mem = decayed_mem
 
         return
