@@ -23,17 +23,17 @@ class Mem():
     Examples:
 
         >>> Mem(
-        ...      context_importance=1,
-        ...      context_relevance=2,
+        ...      context_importance=1.5,
+        ...      context_relevance=2.3,
         ...      focused_attention="Test",
-        ...      score=100,
+        ...      score=100.0,
         ...    )
     """
 
-    context_importance: int | list[int]
-    context_relevance: int | list[int] 
+    context_importance: float | list[float]
+    context_relevance: float | list[float] 
     focused_attention: str
-    score: int
+    score: float
 
 """
 The gate anchor that uses FocusMem's core mem dataclass.
@@ -45,28 +45,28 @@ current_memory_space: A dictionary-based structure for coordinate mapping of mem
 Examples:
 
 >>> {
-...     "1,2": [
+...     "1.5,2.3": [
 ...         Mem(
-...             context_importance=1,
-...             context_relevance=2,
+...             context_importance=1.5,
+...             context_relevance=2.3,
 ...             focused_attention="Test",
-...             score=100,
+...             score=100.0,
 ...         ),
 ...     ],
 ... },
 ... {
-...     "1,2": [
+...     "1.5,2.3": [
 ...         Mem(
-...             context_importance=1,
-...             context_relevance=2,
+...             context_importance=1.5,
+...             context_relevance=2.3,
 ...             focused_attention="Test",
-...             score=100,
+...             score=100.0,
 ...         ),
 ...         Mem(
-...             context_importance=1,
-...             context_relevance=2,
+...             context_importance=1.5,
+...             context_relevance=2.3,
 ...             focused_attention="Test Again",
-...             score=100,
+...             score=100.0,
 ...         ),
 ...     ],
 ... },
@@ -94,11 +94,11 @@ SCHEMA = {
                 }, 
                 "x": {
                     "type": "number",
-                    "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. X coordinate -> Memory Space"
+                    "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. X coordinate -> Memory Space"
                 },
                 "y": {
                     "type": "number",
-                    "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
+                    "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
                 },
             },
             "required": ["output", "attention", "x", "y"],
@@ -110,7 +110,7 @@ SCHEMA = {
 # -----------------------------------------------------------------------------------------------------------------------------
 
 
-def decay_compute(current_attention_score: float, last_timestamp: float, decay_rate: float) -> Literal[False] | float:
+def decay_compute(current_attention_score: float, last_timestamp: float, decay_rate: float) -> float:
         """
         Applies exponential decay to the working memory based on elapsed time.
         """
@@ -120,7 +120,7 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
 
         if (time_delta_seconds <= 0):
             print("Elapsed time does not warrant exponential decay yet.")
-            return False
+            return current_attention_score
         elif (time_delta_seconds > 0):
             decay_factor = np.exp(-decay_rate * time_delta_seconds)
 
@@ -128,7 +128,7 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
         
         return decayed_current_attention
 
-def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list[Mem]], xy: Coordinates, time, rate):
+def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list[Mem]], xy: Coordinates, time, rate) -> dict[str, Mem | list[Mem]]:
 
     current_attention: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
 
@@ -143,6 +143,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
             if (attention <= 0):
                 current_mem.pop(anchor[0])
+                return
                 
             current_mem[anchor[0]].score = attention
             return current_mem
@@ -168,7 +169,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 elif (new_anchor_score == sample_curr):
                     return current_mem
 
-                current_mem[anchor[0]].score = decay
+                current_mem[anchor[0]].score = new_anchor_score
 
             elif (isinstance(anchor[1], list) and isinstance(current_attention, Mem)):
 
@@ -197,12 +198,12 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 sample_curr = current_attention[0].score
                 sample_anchor = anchor[1][0].score
 
-                score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
+                new_anchor_score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
 
-                if (score <= 0):
+                if (new_anchor_score <= 0):
                     current_mem.pop(anchor[0])
                     return current_mem
-                elif (score == sample_anchor):
+                elif (new_anchor_score == sample_anchor):
                     return current_mem
 
                 for anchor_mem in anchor[1]:
@@ -217,25 +218,30 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
         return current_mem
 # -----------------------------------------------------------------------------------------------------------------------------
 
-class Gate:
+class Focus:
 
     current_mem: dict[str, Mem | list[Mem]]
     attention_count: int
     time: float
     decay_rate: float
+    capacity: int
 
-    __slots__ = ['current_mem', 'attention_count', 'time', 'decay_rate']
+    __slots__ = ['current_mem', 'attention_count', 'time', 'decay_rate', 'capacity']
      
-    def __init__(self, decay_rate: float):
+    def __init__(self, decay_rate: float, capacity: int):
         
         self.current_mem = {}
         self.attention_count = 0
-        self.time = 0.0
+        self.time = time.time()
         self.decay_rate = decay_rate
+        self.capactiy = capacity
 
     def attach(self, deep_memory: bool = False) -> None | dict[str, Mem | list[Mem]] | tuple[str, Mem | list[Mem]]:
 
-        self.time: float = time.time()
+        current_mems = list(self.current_mem.keys())
+
+        if (self.current_mem > self.capacity):
+            self.current_mem.pop([current_mems[-1]])
 
         if (not self.current_mem):
             # If none, gate object should skip adding it to the API schema.
@@ -247,9 +253,9 @@ class Gate:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        return list(self.current_mem.items())[0]
+        return self.current_mem[current_mems[0]]
 
-    def process(self, agent_response: ChatCompletion) -> None | bool:
+    def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
         '''
             The LLM has a system prompt that must determine on its own whether
             to focus on its current response, by outputting a schematic response
@@ -264,7 +270,11 @@ class Gate:
         schema_keys = ["output", "attention", "x", "y"]
 
         for key in new_attention.keys():
-            if (key not in schema_keys):
+            
+            if (key == "attention" and new_attention[key] == False):
+                return
+
+            elif (key not in schema_keys):
                 print(f"{key} does not exist in the intended schema.")
                 return False
 
@@ -312,18 +322,16 @@ class Gate:
 
         if (("e" in str(x) or "E" in str(x)) or ("e" in str(x) or "E" in str(x))):
 
-            exp_val = x if ("e" in str(x) or "E" in str(x)) else y
+            x_has_it = x if ("e" in str(x) or "E" in str(x)) else False
+            y_has_it = y if ("e" in str(y) or "E" in str(y)) else False
 
-            print(f"Exponential floating point value: {exp_val}")
+            print(f"Exponential floating point value: {x_has_it or y_has_it}")
             return False
 
-        xy: Coordinates = Coordinates(x=x, y=y)
-
-        if (new_attention["attention"] == False):
-            return
+        xy: Coordinates = Coordinates(x=float(x), y=float(y))
         
         self.push_attention(new_attention["output"], xy)
-
+        return
 
     def push_attention(self, attention: str, xy: Coordinates) -> None | Literal[False]:
 
@@ -352,17 +360,23 @@ class Gate:
                 score=100.0
             )
             self.attention_count += 1
-            return
 
         # An instance if the llm judges it the same as the other,
         # we will group them instead
         elif (f"{xy.x},{xy.y}" in self.current_mem):
 
             orig_holder = self.current_mem[f"{xy.x},{xy.y}"]
-            merged: list[Mem] = []
+            merged: list[Mem]
 
-            merged.append(orig_holder)
-    
+            if (isinstance(orig_holder, list)):
+                merged = []
+
+                for mem in orig_holder:
+                    merged.append(mem)
+
+            elif (isinstance(orig_holder, Mem)):
+                del merged
+
             new_mem = Mem(
                 context_importance=xy.x,
                 context_relevance=xy.y,
