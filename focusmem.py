@@ -260,11 +260,18 @@ class Focus:
             The LLM has a system prompt that must determine on its own whether
             to focus on its current response, by outputting a schematic response
         '''
- 
-        new_attention = orjson.loads(agent_response.choices[0].message.content)
+        try:
+            new_attention = orjson.loads(agent_response.choices[0].message.content)
+        except Exception as e:
+            print(e)
+            return False
 
         if not isinstance(new_attention, dict):
             print(f"{new_attention} is not a dictionary object.")
+            return False
+
+        if (len(new_attention) != 4):
+            print("Incomplete keys.", new_attention)
             return False
 
         schema_keys = ["output", "attention", "x", "y"]
@@ -320,7 +327,7 @@ class Focus:
             print(f"Invalid coordinate: {e}")
             return False
 
-        if (("e" in str(x) or "E" in str(x)) or ("e" in str(x) or "E" in str(x))):
+        if (("e" in str(x) or "E" in str(x)) or ("e" in str(y) or "E" in str(y))):
 
             x_has_it = x if ("e" in str(x) or "E" in str(x)) else False
             y_has_it = y if ("e" in str(y) or "E" in str(y)) else False
