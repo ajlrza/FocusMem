@@ -375,7 +375,7 @@ class Focus:
                     merged.append(mem)
 
             elif (isinstance(orig_holder, Mem)):
-                del merged
+                merged.append(orig_holder)
 
             new_mem = Mem(
                 context_importance=xy.x,
