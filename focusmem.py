@@ -141,11 +141,11 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
             decay_anchor: bool = current_attention.score > anchor[1].score
             attention = decay_compute(anchor[1].score, time, rate) if decay_anchor else anchor[1].score
 
-            if (attention <= 0):
+            if (attention > 0):
+                current_mem[anchor[0]].score = attention
+            elif (attention <= 0):
                 current_mem.pop(anchor[0])
-                return
                 
-            current_mem[anchor[0]].score = attention
             return current_mem
             
         except AttributeError:
@@ -162,12 +162,10 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 mean_curr_score = sum(mem.score for mem in current_attention) / len(current_attention)
                 new_anchor_score = decay_compute(anchor[1].score, time, rate) if mean_curr_score > anchor[1].score else anchor[1].score
 
-                if (new_anchor_score <= 0):
+                if (new_anchor_score > 0):
+                    current_mem[anchor[0]].score = new_anchor_score
+                elif (new_anchor_score <= 0):
                     current_mem.pop(anchor[0])
-                    return current_mem
-                    
-                elif (new_anchor_score == sample_curr):
-                    return current_mem
 
                 current_mem[anchor[0]].score = new_anchor_score
 
@@ -179,16 +177,15 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 mean_curr_score = sum(mem.score for mem in anchor[1]) / len(anchor[1])
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > current_attention.score else sample_anchor
 
-                if (new_anchor_score <= 0):
+                if (new_anchor_score > 0):
+
+                    for anchor_mem in anchor[1]:
+
+                        anchor_mem.score = new_anchor_score
+
+                elif (new_anchor_score <= 0):
+                    
                     current_mem.pop(anchor[0])
-                    return current_mem
-
-                elif (new_anchor_score == sample_anchor):
-                    return current_mem
-
-                for anchor_mem in anchor[1]:
-
-                    anchor_mem.score = new_anchor_score
 
                 current_mem[anchor[0]] = anchor[1]
                 
@@ -200,20 +197,19 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
 
-                if (new_anchor_score <= 0):
+                if (new_anchor_score > 0):
+
+                    for anchor_mem in anchor[1]:
+
+                        anchor_mem.score = new_anchor_score
+                    
+                elif (new_anchor_score <= 0):
+
                     current_mem.pop(anchor[0])
-                    return current_mem
-                elif (new_anchor_score == sample_anchor):
-                    return current_mem
-
-                for anchor_mem in anchor[1]:
-
-                    anchor_mem.score = new_anchor_score
 
                 current_mem[anchor[0]] = anchor[1]
 
             return current_mem
-
     else:
         return current_mem
 # -----------------------------------------------------------------------------------------------------------------------------
