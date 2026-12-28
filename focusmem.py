@@ -208,6 +208,9 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                     current_mem.pop(anchor[0])
 
+                    anchor[0] = f"{xy.x},{xy.y}"
+                    anchor[1] = current_attention                                        
+
                 current_mem[anchor[0]] = anchor[1]
 
             return current_mem
