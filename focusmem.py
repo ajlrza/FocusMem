@@ -152,8 +152,6 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
         except AttributeError:
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
             # Such that, their value lies within compounding the focused attention, rather than variability of scores.
-
-            decay = 0.0
             
             if (isinstance(current_attention, list) and isinstance(anchor[1], Mem)):
                 
@@ -236,7 +234,7 @@ class Focus:
         self.attention_count = 0
         self.time = time.time()
         self.decay_rate = decay_rate
-        self.capactiy = capacity
+        self.capacity = capacity
 
     def attach(self, deep_memory: bool = False) -> None | dict[str, Mem | list[Mem]] | tuple[str, Mem | list[Mem]]:
 
@@ -264,7 +262,7 @@ class Focus:
             to focus on its current response, by outputting a schematic response
         '''
         try:
-            new_attention = orjson.loads(agent_response.choices[0].message.content)
+            new_attention = orjson.load(agent_response.choices[0].message.content)
         except Exception as e:
             print(e)
             return False
@@ -296,8 +294,8 @@ class Focus:
             is_x_not_float: bool = not isinstance(new_attention["x"], float)
             is_y_not_float: bool = not isinstance(new_attention["y"], float)
 
-            could_be_x: any | float = new_attention["x"] if is_x_not_float else False
-            could_be_y: any | float = new_attention["y"] if is_y_not_float else False
+            could_be_x: Any | float = new_attention["x"] if is_x_not_float else False
+            could_be_y: Any | float = new_attention["y"] if is_y_not_float else False
 
             print(f"{could_be_x or could_be_y} is not a float number.")
 
@@ -459,14 +457,12 @@ class Focus:
                 with open(dump_file_path, 'a', encoding="utf-8") as txt_file_write:
 
                     if (history_json_file):
-
                         txt_file_write.write(str(history_json_file))
-                        txt_file_write.close()
 
                     elif (not history_json_file):
-
                         txt_file_write.write(str(self.current_mem))
-                        txt_file_write.close()
+                        
+                    txt_file_write.close()
         else:
             with open(json_file_path, 'w') as json_file_create_file:
 
