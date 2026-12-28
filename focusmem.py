@@ -166,8 +166,6 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                 elif (new_anchor_score <= 0):
                     current_mem.pop(anchor[0])
 
-                current_mem[anchor[0]].score = new_anchor_score
-
             elif (isinstance(anchor[1], list) and isinstance(current_attention, Mem)):
 
                 sample_anchor = anchor[1][0].score
@@ -206,8 +204,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 
                     current_mem.pop(anchor[0])
 
-                    anchor[0] = f"{xy.x},{xy.y}"
-                    anchor[1] = current_attention                                        
+                    anchor = (f"{xy.x},{xy.y}", current_attention)                                     
 
                 current_mem[anchor[0]] = anchor[1]
 
@@ -219,17 +216,19 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 class Focus:
 
     current_mem: dict[str, Mem | list[Mem]]
+    current_mem_keys: list
     anchor: tuple[str, Mem | list[Mem]]
     attention_count: int
     time: float
     decay_rate: float
     capacity: int
 
-    __slots__ = ['current_mem', 'anchor', 'attention_count', 'time', 'decay_rate', 'capacity']
+    __slots__ = ['current_mem', 'current_mem_keys', 'anchor', 'attention_count', 'time', 'decay_rate', 'capacity']
      
     def __init__(self, decay_rate: float, capacity: int):
         
         self.current_mem = {}
+        self.current_mem_keys = list(self.current_mem.keys())
         self.anchor = ()
         self.attention_count = 0
         self.time = time.time()
@@ -238,10 +237,9 @@ class Focus:
 
     def attach(self, deep_memory: bool = False) -> None | dict[str, Mem | list[Mem]] | tuple[str, Mem | list[Mem]]:
 
-        current_mems = list(self.current_mem.keys())
-
-        if (self.current_mem > self.capacity):
-            self.current_mem.pop([current_mems[-1]])
+        if (len(self.current_mem) > self.capacity):
+            self.current_mem.pop(self.current_mem_keys[-1])
+            self.current_mem_keys.pop()
 
         if (not self.current_mem):
             # If none, gate object should skip adding it to the API schema.
@@ -253,7 +251,6 @@ class Focus:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        self.anchor = self.current_mem[current_mems[0]]
         return self.anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
@@ -262,7 +259,7 @@ class Focus:
             to focus on its current response, by outputting a schematic response
         '''
         try:
-            new_attention = orjson.load(agent_response.choices[0].message.content)
+            new_attention = orjson.loads(agent_response.choices[0].message.content)
         except Exception as e:
             print(e)
             return False
@@ -397,10 +394,16 @@ class Focus:
             self.current_mem[f"{xy.x},{xy.y}"] = orig_holder
 
             self.attention_count += 1
+        
+        self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
         if (will_decay):
             decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
             self.current_mem = decayed_mem
+
+            if not self.anchor and self.current_mem_keys:
+                self.anchor = self.current_mem[self.current_mem_keys[0]]
+
         else:
             return
 
@@ -408,31 +411,31 @@ class Focus:
 
     def push_history(self, json_file_path: str, dump_file_path: str) -> None:
 
-        date_key = str(datetime.date)
+        date_key = str(datetime.date.today())
 
         if os.path.exists(json_file_path):
 
-            history_json_file: dict[str, any] = None
+            history_json_file: dict[str, Any] = {}
 
             try:
 
                 with open(json_file_path, 'r', encoding="utf-8") as json_read:
 
-                    history_json_file = orjson.loads(json_read)
+                    history_json_file = orjson.loads(json_read.read())
 
             except Exception as e:
                 print(e)
 
             if (date_key in history_json_file):
 
-                orig_holder: list[dict[str, any]] | dict[str, any] = history_json_file[date_key]
+                orig_holder: list[dict[str, Any]] | dict[str, Any] = history_json_file[date_key]
 
                 if (isinstance(history_json_file[date_key], list)):
                     orig_holder.append(self.current_mem)
 
-                elif (isinstance(orig_holder, dict[str, any])):
+                elif (isinstance(orig_holder, dict)):
                     
-                    merged: list[dict[str, any]] = []
+                    merged: list[dict[str, Any]] = []
                     merged.append(orig_holder)
                     
                     merged.append(self.current_mem)
@@ -466,9 +469,8 @@ class Focus:
         else:
             with open(json_file_path, 'w') as json_file_create_file:
 
-                del history_json_file
                 json_mem = orjson.dumps(obj=self.current_mem, option=orjson.OPT_INDENT_2)
 
-                json_file_create_file.write(history_json_file)
+                json_file_create_file.write(json_mem)
                 json_file_create_file.close()
         return
