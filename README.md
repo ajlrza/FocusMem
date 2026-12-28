@@ -31,7 +31,7 @@ FocusMem uses a concept called "attention anchor" as semantic signal to the agen
 which is the last inserted item in the stored focus memory, following a First-in, First-out (FIFO) convention 
 and decays over time. 
 
-```focused_ttention``` is the text inputs from the agent interaction, which comes from you.
+```focused_attention``` is the text inputs from the agent interaction, which comes from you.
 The agent itself stores your text inputs in the Mem class, and therefore
 labelling it as attention.
 
