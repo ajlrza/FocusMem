@@ -236,7 +236,7 @@ class Focus:
         self.attention_count = 0
         self.time = time.time()
         self.decay_rate = decay_rate
-        self.capactiy = capacity
+        self.capacity = capacity
 
     def attach(self, deep_memory: bool = False) -> None | dict[str, Mem | list[Mem]] | tuple[str, Mem | list[Mem]]:
 
