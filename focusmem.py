@@ -1,8 +1,9 @@
-import time, math, orjson
+import time, math, orjson, os
 import numpy as np
 from typing import Literal, Any
 from oai_template import ChatCompletion
 from dataclasses import dataclass
+import datetime
 
 @dataclass(slots=True)
 class Coordinates:
@@ -217,16 +218,18 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
 class Focus:
 
     current_mem: dict[str, Mem | list[Mem]]
+    anchor: tuple[str, Mem | list[Mem]]
     attention_count: int
     time: float
     decay_rate: float
     capacity: int
 
-    __slots__ = ['current_mem', 'attention_count', 'time', 'decay_rate', 'capacity']
+    __slots__ = ['current_mem', 'anchor', 'attention_count', 'time', 'decay_rate', 'capacity']
      
     def __init__(self, decay_rate: float, capacity: int):
         
         self.current_mem = {}
+        self.anchor = ()
         self.attention_count = 0
         self.time = time.time()
         self.decay_rate = decay_rate
@@ -249,7 +252,8 @@ class Focus:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        return self.current_mem[current_mems[0]]
+        self.anchor = self.current_mem[current_mems[0]]
+        return self.anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
         '''
@@ -347,11 +351,12 @@ class Focus:
             print(f"{xy} is not a Coordinate object.")
             return False
 
-        # Per attention push to memory, check the current attention anchor and it's score to decay.
-        anchor: tuple[str, Mem | list[Mem]]
+        will_decay: bool = False 
 
-        if (not self.current_mem):
-            anchor = None
+        # Per attention push to memory, check if memory is not empty, which means there is an anchor.
+        # Check dict instead of int for less bytes from int object
+        if (self.current_mem):
+            will_decay = True
 
         # Fresh memory, not yet decayable so return early.
         if (f"{xy.x},{xy.y}" not in self.current_mem):
@@ -392,10 +397,79 @@ class Focus:
 
             self.attention_count += 1
 
-        if (anchor):
-            decayed_mem = decay(self.current_mem, anchor, xy, self.time, self.decay_rate)
+        if (will_decay):
+            decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
             self.current_mem = decayed_mem
         else:
             return
 
+        return
+
+    def push_history(self, json_file_path: str, dump_file_path: str) -> None:
+
+        date_key = str(datetime.date)
+
+        if os.path.exists(json_file_path):
+
+            history_json_file: dict[str, any] = None
+
+            try:
+
+                with open(json_file_path, 'r', encoding="utf-8") as json_read:
+
+                    history_json_file = orjson.loads(json_read)
+
+            except Exception as e:
+                print(e)
+
+            if (date_key in history_json_file):
+
+                orig_holder: list[dict[str, any]] | dict[str, any] = history_json_file[date_key]
+
+                if (isinstance(history_json_file[date_key], list)):
+                    orig_holder.append(self.current_mem)
+
+                elif (isinstance(orig_holder, dict[str, any])):
+                    
+                    merged: list[dict[str, any]] = []
+                    merged.append(orig_holder)
+                    
+                    merged.append(self.current_mem)
+                    orig_holder = merged
+
+                history_json_file[date_key] =  orig_holder
+
+            elif (date_key not in history_json_file):
+
+                history_json_file[date_key] = self.current_mem
+
+            try:
+                with open(json_file_path, 'w') as json_write:
+
+                    converted_curr_mem = orjson.dumps(obj=history_json_file, option=orjson.OPT_INDENT_2)
+
+                    json_write.write(converted_curr_mem)
+                    json_write.close()
+
+            except orjson.JSONDecodeError as e:
+
+                with open(dump_file_path, 'a', encoding="utf-8") as txt_file_write:
+
+                    if (history_json_file):
+
+                        txt_file_write.write(str(history_json_file))
+                        txt_file_write.close()
+
+                    elif (not history_json_file):
+
+                        txt_file_write.write(str(self.current_mem))
+                        txt_file_write.close()
+        else:
+            with open(json_file_path, 'w') as json_file_create_file:
+
+                del history_json_file
+                json_mem = orjson.dumps(obj=self.current_mem, option=orjson.OPT_INDENT_2)
+
+                json_file_create_file.write(history_json_file)
+                json_file_create_file.close()
         return
