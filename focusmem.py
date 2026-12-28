@@ -373,16 +373,6 @@ class Focus:
         elif (f"{xy.x},{xy.y}" in self.current_mem):
 
             orig_holder = self.current_mem[f"{xy.x},{xy.y}"]
-            merged: list[Mem]
-
-            if (isinstance(orig_holder, list)):
-                merged = []
-
-                for mem in orig_holder:
-                    merged.append(mem)
-
-            elif (isinstance(orig_holder, Mem)):
-                merged.append(orig_holder)
 
             new_mem = Mem(
                 context_importance=xy.x,
@@ -391,8 +381,18 @@ class Focus:
                 score=100.0
             )
 
-            merged.append(new_mem)
-            self.current_mem[f"{xy.x},{xy.y}"] = merged
+            if (isinstance(orig_holder, list)):
+                orig_holder.append(new_mem)
+
+            elif (isinstance(orig_holder, Mem)):
+                
+                merged: list[Mem] = []
+                merged.append(orig_holder)
+                
+                merged.append(new_mem)
+                orig_holder = merged
+
+            self.current_mem[f"{xy.x},{xy.y}"] = orig_holder
 
             self.attention_count += 1
 
