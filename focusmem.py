@@ -473,10 +473,10 @@ class Focus:
                 with open(fallback_txt_file_path, 'a', encoding="utf-8") as txt_file_write:
 
                     if (history_json_file):
-                        txt_file_write.write(str(history_json_file))
+                        txt_file_write.write(f"{str(history_json_file)}\n")
 
                     elif (not history_json_file):
-                        txt_file_write.write(str(self.current_mem))
+                        txt_file_write.write(f"{str(self.current_mem)}\n")
                         
                     txt_file_write.close()
         else:
