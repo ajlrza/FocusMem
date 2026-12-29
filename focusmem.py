@@ -1,8 +1,11 @@
 import time, math, orjson, os
-import numpy as np
+
 from typing import Literal, Any
+
 from oai_template import ChatCompletion
+
 from dataclasses import dataclass
+
 import datetime
 
 @dataclass(slots=True)
@@ -123,13 +126,20 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
             print("Elapsed time does not warrant exponential decay yet.")
             return current_attention_score
         elif (time_delta_seconds > 0):
-            decay_factor = np.exp(-decay_rate * time_delta_seconds)
+            decay_factor = math.exp(-decay_rate * time_delta_seconds)
 
         decayed_current_attention = current_attention_score * decay_factor
         
         return decayed_current_attention
 
-def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list[Mem]], xy: Coordinates, time, rate) -> dict[str, Mem | list[Mem]]:
+def decay(
+    current_mem: dict[str, Mem | list[Mem]], 
+    anchor: dict[str, Mem | list[Mem]], 
+    xy: Coordinates, time, 
+    rate
+    ) -> dict[str, Mem | list[Mem]]:
+
+    anchor_key: str = list(anchor.keys())[0]
 
     current_attention: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
 
@@ -139,13 +149,13 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
         # Assume both the anchor mem and current_mem are not list by wrapping around try-except
         try:
 
-            decay_anchor: bool = current_attention.score > anchor[1].score
-            attention = decay_compute(anchor[1].score, time, rate) if decay_anchor else anchor[1].score
+            decay_anchor: bool = current_attention.score > anchor[anchor_key].score
+            attention = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
 
             if (attention > 0):
-                current_mem[anchor[0]].score = attention
+                current_mem[anchor_key].score = attention
             elif (attention <= 0):
-                current_mem.pop(anchor[0])
+                current_mem.pop(anchor_key)
                 
             return current_mem
             
@@ -153,30 +163,30 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
             # Such that, their value lies within compounding the focused attention, rather than variability of scores.
             
-            if (isinstance(current_attention, list) and isinstance(anchor[1], Mem)):
+            if (isinstance(current_attention, list) and isinstance(anchor[anchor_key], Mem)):
                 
                 sample_curr = current_attention[0].score
                 mean_curr_score = 0
 
                 mean_curr_score = sum(mem.score for mem in current_attention) / len(current_attention)
-                new_anchor_score = decay_compute(anchor[1].score, time, rate) if mean_curr_score > anchor[1].score else anchor[1].score
+                new_anchor_score = decay_compute(anchor[anchor_key].score, time, rate) if mean_curr_score > anchor[anchor_key].score else anchor[anchor_key].score
 
                 if (new_anchor_score > 0):
-                    current_mem[anchor[0]].score = new_anchor_score
+                    current_mem[anchor_key].score = new_anchor_score
                 elif (new_anchor_score <= 0):
-                    current_mem.pop(anchor[0])
+                    current_mem.pop(anchor_key)
 
-            elif (isinstance(anchor[1], list) and isinstance(current_attention, Mem)):
+            elif (isinstance(anchor[anchor_key], list) and isinstance(current_attention, Mem)):
 
-                sample_anchor = anchor[1][0].score
+                sample_anchor = anchor[anchor_key][0].score
                 mean_curr_score = 0
 
-                mean_curr_score = sum(mem.score for mem in anchor[1]) / len(anchor[1])
+                mean_curr_score = sum(mem for mem in anchor[anchor_key]) / len(anchor[anchor_key])
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > current_attention.score else sample_anchor
 
                 if (new_anchor_score > 0):
 
-                    for anchor_mem in anchor[1]:
+                    for anchor_mem in anchor[anchor_key]:
 
                         anchor_mem.score = new_anchor_score
 
@@ -184,7 +194,7 @@ def decay(current_mem: dict[str, Mem | list[Mem]], anchor: tuple[str, Mem | list
                     
                     current_mem.pop(anchor[0])
 
-                current_mem[anchor[0]] = anchor[1]
+                current_mem[anchor_key] = anchor[1]
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
             elif (isinstance(current_attention, list) and isinstance(anchor[1], list)):
@@ -217,7 +227,7 @@ class Focus:
 
     current_mem: dict[str, Mem | list[Mem]]
     current_mem_keys: list
-    anchor: tuple[str, Mem | list[Mem]]
+    anchor: dict[str, Mem | list[Mem]]
     attention_count: int
     time: float
     decay_rate: float
@@ -251,7 +261,8 @@ class Focus:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        return self.anchor
+        serialized_anchor = orjson.loads(self.anchor)
+        return serialized_anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
         '''
@@ -402,14 +413,14 @@ class Focus:
             self.current_mem = decayed_mem
 
             if not self.anchor and self.current_mem_keys:
-                self.anchor = self.current_mem[self.current_mem_keys[0]]
+                self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
 
         else:
             return
 
         return
 
-    def push_history(self, json_file_path: str, dump_file_path: str) -> None:
+    def push_history(self, json_file_path: str, fallback_txt_file_path: str) -> None:
 
         date_key = str(datetime.date.today())
 
@@ -455,9 +466,11 @@ class Focus:
                     json_write.write(converted_curr_mem)
                     json_write.close()
 
-            except orjson.JSONDecodeError as e:
+            except Exception as e:
 
-                with open(dump_file_path, 'a', encoding="utf-8") as txt_file_write:
+                print(e)
+
+                with open(fallback_txt_file_path, 'a', encoding="utf-8") as txt_file_write:
 
                     if (history_json_file):
                         txt_file_write.write(str(history_json_file))
