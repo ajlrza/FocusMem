@@ -122,10 +122,11 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
         time_delta_seconds = current_time - last_timestamp
         decay_factor = 0
 
-        if (time_delta_seconds <= 0):
+        if time_delta_seconds <= 0:
             print("Elapsed time does not warrant exponential decay yet.")
             return current_attention_score
-        elif (time_delta_seconds > 0):
+
+        elif time_delta_seconds > 0:
             decay_factor = math.exp(-decay_rate * time_delta_seconds)
 
         decayed_current_attention = current_attention_score * decay_factor
@@ -139,86 +140,92 @@ def decay(
     rate
     ) -> dict[str, Mem | list[Mem]]:
 
-    anchor_key: str = list(anchor.keys())[0]
+    anchor_key = list(anchor)[0]
 
-    current_attention: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
+    anchor_val = anchor[anchor_key]
+
+    curr_val: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
 
     # If anchor exists, check current score and decay
-    if (anchor and len(current_mem) > 1):
+    if anchor and len(current_mem) > 1:
 
         # Assume both the anchor mem and current_mem are not list by wrapping around try-except
         try:
 
-            decay_anchor: bool = current_attention.score > anchor[anchor_key].score
+            decay_anchor: bool = curr_val.score > anchor_val.score
             attention = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
 
-            if (attention > 0):
+            if attention > 0:
                 current_mem[anchor_key].score = attention
-            elif (attention <= 0):
+
+            elif attention <= 0:
                 current_mem.pop(anchor_key)
                 
             return current_mem
             
         except AttributeError:
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
-            # Such that, their value lies within compounding the focused attention, rather than variability of scores.
+            # Such that, their value lies within compounding the focused attention, rather than variability of scores.      
             
-            if (isinstance(current_attention, list) and isinstance(anchor[anchor_key], Mem)):
+            if isinstance(curr_val, list) and isinstance(anchor_val, Mem):
                 
-                sample_curr = current_attention[0].score
+                sample_curr = curr_val[0].score
                 mean_curr_score = 0
 
-                mean_curr_score = sum(mem.score for mem in current_attention) / len(current_attention)
-                new_anchor_score = decay_compute(anchor[anchor_key].score, time, rate) if mean_curr_score > anchor[anchor_key].score else anchor[anchor_key].score
+                mean_curr_score = sum(mem.score for mem in curr_val) / len(curr_val)
+                new_anchor_score = decay_compute(anchor_val.score, time, rate) if mean_curr_score > anchor_val.score else anchor[anchor_key].score
 
-                if (new_anchor_score > 0):
+                if new_anchor_score > 0:
                     current_mem[anchor_key].score = new_anchor_score
-                elif (new_anchor_score <= 0):
+
+                elif new_anchor_score <= 0:
                     current_mem.pop(anchor_key)
 
-            elif (isinstance(anchor[anchor_key], list) and isinstance(current_attention, Mem)):
+            elif isinstance(anchor_val, list) and isinstance(curr_val, Mem):
 
-                sample_anchor = anchor[anchor_key][0].score
+                sample_anchor = anchor_val[0].score
                 mean_curr_score = 0
 
                 mean_curr_score = sum(mem for mem in anchor[anchor_key]) / len(anchor[anchor_key])
-                new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > current_attention.score else sample_anchor
+                new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > curr_val.score else sample_anchor
 
-                if (new_anchor_score > 0):
+                if new_anchor_score > 0:
 
-                    for anchor_mem in anchor[anchor_key]:
+                    for anchor_mem in anchor_val:
 
                         anchor_mem.score = new_anchor_score
 
-                elif (new_anchor_score <= 0):
+                elif new_anchor_score <= 0:
                     
-                    current_mem.pop(anchor[0])
+                    current_mem.pop(anchor_key)
 
-                current_mem[anchor_key] = anchor[1]
+                current_mem[anchor_key] = anchor_val
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
-            elif (isinstance(current_attention, list) and isinstance(anchor[1], list)):
+            elif (isinstance(curr_val, list) and isinstance(anchor_val, list)):
 
-                sample_curr = current_attention[0].score
-                sample_anchor = anchor[1][0].score
+                sample_curr = curr_val[0].score
+                sample_anchor = anchor_val[0].score
 
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
 
-                if (new_anchor_score > 0):
+                if new_anchor_score > 0:
 
-                    for anchor_mem in anchor[1]:
+                    for anchor_mem in anchor_val:
 
                         anchor_mem.score = new_anchor_score
                     
-                elif (new_anchor_score <= 0):
+                elif new_anchor_score <= 0:
 
-                    current_mem.pop(anchor[0])
+                    current_mem.pop(anchor_key)
+                    anchor.pop(anchor_key)
 
-                    anchor = (f"{xy.x},{xy.y}", current_attention)                                     
+                    anchor[f"{xy.x},{xy.y}"] = curr_val                                     
 
-                current_mem[anchor[0]] = anchor[1]
+                current_mem[anchor_key] = anchor[1]
 
             return current_mem
+
     else:
         return current_mem
 # -----------------------------------------------------------------------------------------------------------------------------
@@ -239,29 +246,30 @@ class Focus:
         
         self.current_mem = {}
         self.current_mem_keys = list(self.current_mem.keys())
-        self.anchor = ()
+        self.anchor = {}
         self.attention_count = 0
         self.time = time.time()
         self.decay_rate = decay_rate
         self.capacity = capacity
 
-    def attach(self, deep_memory: bool = False) -> None | dict[str, Mem | list[Mem]] | tuple[str, Mem | list[Mem]]:
+    def attach(self, deep_memory: bool = False) -> None | str:
 
-        if (len(self.current_mem) > self.capacity):
+        if len(self.current_mem) > self.capacity:
+
             self.current_mem.pop(self.current_mem_keys[-1])
             self.current_mem_keys.pop()
 
-        if (not self.current_mem):
+        if not self.current_mem:
             # If none, gate object should skip adding it to the API schema.
             return None
 
-        if (deep_memory):
-            return self.current_mem
+        if deep_memory:
+            return orjson.dumps(self.current_mem)
 
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        serialized_anchor = orjson.loads(self.anchor)
+        serialized_anchor = orjson.dumps(self.anchor)
         return serialized_anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
@@ -279,7 +287,7 @@ class Focus:
             print(f"{new_attention} is not a dictionary object.")
             return False
 
-        if (len(new_attention) != 4):
+        if len(new_attention) != 4:
             print("Incomplete keys.", new_attention)
             return False
 
@@ -287,10 +295,10 @@ class Focus:
 
         for key in new_attention.keys():
             
-            if (key == "attention" and new_attention[key] == False):
+            if key == "attention" and new_attention[key] == False:
                 return
 
-            elif (key not in schema_keys):
+            elif key not in schema_keys:
                 print(f"{key} does not exist in the intended schema.")
                 return False
 
@@ -325,10 +333,10 @@ class Focus:
             x_bad = is_x_nan or is_x_inf
             y_bad = is_y_nan or is_y_inf
 
-            # Truth table
+            # Truth table filter
             bad_val = y if not x_bad and y_bad else (x if not y_bad and x_bad else ((x,y) if x_bad and y_bad else None))
 
-            if (bad_val):
+            if bad_val:
                 print(f"Invalid coordinate: {bad_val}")
                 return False
 
@@ -336,7 +344,7 @@ class Focus:
             print(f"Invalid coordinate: {e}")
             return False
 
-        if (("e" in str(x) or "E" in str(x)) or ("e" in str(y) or "E" in str(y))):
+        if (("e" in str(x) or "E" in str(x))) or (("e" in str(y) or "E" in str(y))):
 
             x_has_it = x if ("e" in str(x) or "E" in str(x)) else False
             y_has_it = y if ("e" in str(y) or "E" in str(y)) else False
@@ -364,11 +372,11 @@ class Focus:
 
         # Per attention push to memory, check if memory is not empty, which means there is an anchor.
         # Check dict instead of int for less bytes from int object
-        if (self.current_mem):
+        if self.current_mem:
             will_decay = True
 
         # Fresh memory, not yet decayable so return early.
-        if (f"{xy.x},{xy.y}" not in self.current_mem):
+        if f"{xy.x},{xy.y}" not in self.current_mem:
 
             self.current_mem[f"{xy.x},{xy.y}"] = Mem(
                 context_importance=xy.x,
@@ -380,7 +388,7 @@ class Focus:
 
         # An instance if the llm judges it the same as the other,
         # we will group them instead
-        elif (f"{xy.x},{xy.y}" in self.current_mem):
+        elif f"{xy.x},{xy.y}" in self.current_mem:
 
             orig_holder = self.current_mem[f"{xy.x},{xy.y}"]
 
@@ -391,11 +399,10 @@ class Focus:
                 score=100.0
             )
 
-            if (isinstance(orig_holder, list)):
+            if isinstance(orig_holder, list):
                 orig_holder.append(new_mem)
 
-            elif (isinstance(orig_holder, Mem)):
-                
+            elif isinstance(orig_holder, Mem):   
                 merged: list[Mem] = []
                 merged.append(orig_holder)
                 
@@ -408,7 +415,7 @@ class Focus:
         
         self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
-        if (will_decay):
+        if will_decay:
             decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
             self.current_mem = decayed_mem
 
@@ -437,14 +444,14 @@ class Focus:
             except Exception as e:
                 print(e)
 
-            if (date_key in history_json_file):
+            if date_key in history_json_file:
 
                 orig_holder: list[dict[str, Any]] | dict[str, Any] = history_json_file[date_key]
 
-                if (isinstance(history_json_file[date_key], list)):
+                if isinstance(history_json_file[date_key], list):
                     orig_holder.append(self.current_mem)
 
-                elif (isinstance(orig_holder, dict)):
+                elif isinstance(orig_holder, dict):
                     
                     merged: list[dict[str, Any]] = []
                     merged.append(orig_holder)
@@ -454,7 +461,7 @@ class Focus:
 
                 history_json_file[date_key] =  orig_holder
 
-            elif (date_key not in history_json_file):
+            elif date_key not in history_json_file:
 
                 history_json_file[date_key] = self.current_mem
 
@@ -472,10 +479,10 @@ class Focus:
 
                 with open(fallback_txt_file_path, 'a', encoding="utf-8") as txt_file_write:
 
-                    if (history_json_file):
+                    if history_json_file:
                         txt_file_write.write(f"{str(history_json_file)}\n")
 
-                    elif (not history_json_file):
+                    elif not history_json_file:
                         txt_file_write.write(f"{str(self.current_mem)}\n")
                         
                     txt_file_write.close()
