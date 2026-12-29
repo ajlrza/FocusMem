@@ -104,8 +104,12 @@ SCHEMA = {
                     "type": "number",
                     "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
                 },
+                "score": {
+                    "type": "number",
+                    "description":  "decayable attention score based on context importance and context relevance. Must be a plain decimal between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text."
+                },
             },
-            "required": ["output", "attention", "x", "y"],
+            "required": ["output", "attention", "x", "y", "score"],
             "additionalProperties": False,
         }
     }
@@ -256,7 +260,7 @@ class Focus:
 
         if len(self.current_mem) > self.capacity:
 
-            self.current_mem.pop(self.current_mem_keys[-1])
+            self.current_mem.pop(self.current_mem_keys[0])
             self.current_mem_keys.pop()
 
         if not self.current_mem:
@@ -291,7 +295,7 @@ class Focus:
             print("Incomplete keys.", new_attention)
             return False
 
-        schema_keys = ["output", "attention", "x", "y"]
+        schema_keys = ["output", "attention", "x", "y", "score"]
 
         for key in new_attention.keys():
             
@@ -306,35 +310,58 @@ class Focus:
             not isinstance(new_attention["x"], float)
             or
             not isinstance(new_attention["y"], float)
+            or
+            not isinstance(new_attention["score"], float)
         ):
             is_x_not_float: bool = not isinstance(new_attention["x"], float)
             is_y_not_float: bool = not isinstance(new_attention["y"], float)
+            is_score_not_float: bool = not isinstance(new_attention["score"], float)
 
             could_be_x: Any | float = new_attention["x"] if is_x_not_float else False
             could_be_y: Any | float = new_attention["y"] if is_y_not_float else False
+            could_be_score: Any | float = new_attention["score"] if is_score_not_float else False
 
-            print(f"{could_be_x or could_be_y} is not a float number.")
+            print(f"{could_be_x or could_be_y or could_be_score} is not a float number.")
 
             return False
 
         x: Any = new_attention["x"]
         y: Any = new_attention["y"]
+        score: Any = new_attention["score"]
 
         try:
-            float(x)
-            float(y)
 
-            is_x_nan: bool = math.isnan(float(x))
-            is_y_nan: bool = math.isnan(float(y))
+            convert_x = float(x)
+            convert_y = float(y)
+            convert_score = float(score)
 
-            is_x_inf: bool = math.isinf(float(x))
-            is_y_inf: bool = math.isinf(float(y))
+            is_x_nan: bool = math.isnan(convert_x)
+            is_y_nan: bool = math.isnan(convert_y)
+            is_score_nan: bool = math.isnan(convert_score)
+
+            is_x_inf: bool = math.isinf(convert_x)
+            is_y_inf: bool = math.isinf(convert_y)
+            is_score_inf: bool = math.isinf(convert_score)
 
             x_bad = is_x_nan or is_x_inf
             y_bad = is_y_nan or is_y_inf
+            score_bad = is_score_nan or is_score_inf       
 
             # Truth table filter
-            bad_val = y if not x_bad and y_bad else (x if not y_bad and x_bad else ((x,y) if x_bad and y_bad else None))
+
+            bad_val = None
+
+            match (bool(x_bad), bool(y_bad), bool(score_bad)):
+                case (False, True, False):
+                    bad_val = y
+                case (True, False, False):
+                    bad_val = x
+                case (False, False, True):
+                    bad_val = score
+                case (True, True, True):
+                    bad_val = (x, y, score)
+                case _:
+                    bad_val = None
 
             if bad_val:
                 print(f"Invalid coordinate: {bad_val}")
@@ -344,20 +371,21 @@ class Focus:
             print(f"Invalid coordinate: {e}")
             return False
 
-        if (("e" in str(x) or "E" in str(x))) or (("e" in str(y) or "E" in str(y))):
+        if (("e" in str(x) or "E" in str(x))) or (("e" in str(y) or "E" in str(y))) or (("e" in str(score) or "E" in str(score))):
 
             x_has_it = x if ("e" in str(x) or "E" in str(x)) else False
             y_has_it = y if ("e" in str(y) or "E" in str(y)) else False
+            score_has_it = score if ("e" in str(score) or "E" in str(score)) else False
 
-            print(f"Exponential floating point value: {x_has_it or y_has_it}")
+            print(f"Exponential floating point value: {x_has_it or y_has_it or score_has_it}")
             return False
 
         xy: Coordinates = Coordinates(x=float(x), y=float(y))
         
-        self.push_attention(new_attention["output"], xy)
+        self.push_attention(new_attention["output"], xy, score)
         return
 
-    def push_attention(self, attention: str, xy: Coordinates) -> None | Literal[False]:
+    def push_attention(self, attention: str, xy: Coordinates, score: float) -> None | Literal[False]:
 
         '''
             Pushing to the attention space is what makes the LLM agent remember what to remember on,
@@ -382,7 +410,7 @@ class Focus:
                 context_importance=xy.x,
                 context_relevance=xy.y,
                 focused_attention=attention,
-                score=100.0
+                score=score
             )
             self.attention_count += 1
 
@@ -396,7 +424,7 @@ class Focus:
                 context_importance=xy.x,
                 context_relevance=xy.y,
                 focused_attention=attention,
-                score=100.0
+                score=score
             )
 
             if isinstance(orig_holder, list):
@@ -412,19 +440,18 @@ class Focus:
             self.current_mem[f"{xy.x},{xy.y}"] = orig_holder
 
             self.attention_count += 1
-        
-        self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
-        if will_decay:
+        if f"{xy.x},{xy.y}" not in self.current_mem_keys:    
+            self.current_mem_keys.append(f"{xy.x},{xy.y}")
+
+        if not self.anchor and self.current_mem_keys:
+            self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
+
+        elif will_decay and self.anchor:
             decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
             self.current_mem = decayed_mem
-
-            if not self.anchor and self.current_mem_keys:
-                self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
-
         else:
             return
-
         return
 
     def push_history(self, json_file_path: str, fallback_txt_file_path: str) -> None:
@@ -466,7 +493,7 @@ class Focus:
                 history_json_file[date_key] = self.current_mem
 
             try:
-                with open(json_file_path, 'w') as json_write:
+                with open(json_file_path, 'wb') as json_write:
 
                     converted_curr_mem = orjson.dumps(obj=history_json_file, option=orjson.OPT_INDENT_2)
 
@@ -487,7 +514,7 @@ class Focus:
                         
                     txt_file_write.close()
         else:
-            with open(json_file_path, 'w') as json_file_create_file:
+            with open(json_file_path, 'wb') as json_file_create_file:
 
                 json_mem = orjson.dumps(obj=self.current_mem, option=orjson.OPT_INDENT_2)
 
