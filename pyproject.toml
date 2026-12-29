@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "FocusMem"
 version = "1.0.0"
 requires-python = ">= 3.10"
+
 authors = [
   {name = "Anjelo Laroza", email = "larozaanjelo@gmail.com"},
 ]
@@ -15,7 +16,8 @@ maintainers = [
 
 description = "A lightweight memory of focused context for agents."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT" 
+
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
