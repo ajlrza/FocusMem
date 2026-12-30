@@ -30,7 +30,7 @@ class Mem():
         ...      context_importance=1.5,
         ...      context_relevance=2.3,
         ...      focused_attention="Test",
-        ...      score=100.0,
+        ...      score=20.0,
         ...    )
     """
 
@@ -54,7 +54,7 @@ Examples:
 ...             context_importance=1.5,
 ...             context_relevance=2.3,
 ...             focused_attention="Test",
-...             score=100.0,
+...             score=20.0,
 ...         ),
 ...     ],
 ... },
@@ -64,13 +64,13 @@ Examples:
 ...             context_importance=1.5,
 ...             context_relevance=2.3,
 ...             focused_attention="Test",
-...             score=100.0,
+...             score=20.0,
 ...         ),
 ...         Mem(
 ...             context_importance=1.5,
 ...             context_relevance=2.3,
 ...             focused_attention="Test Again",
-...             score=100.0,
+...             score=20.0,
 ...         ),
 ...     ],
 ... },
@@ -249,7 +249,7 @@ class Focus:
     def __init__(self, decay_rate: float, capacity: int):
         
         self.current_mem = {}
-        self.current_mem_keys = list(self.current_mem.keys())
+        self.current_mem_keys = list(self.current_mem)
         self.anchor = {}
         self.attention_count = 0
         self.time = time.time()
@@ -291,13 +291,13 @@ class Focus:
             print(f"{new_attention} is not a dictionary object.")
             return False
 
-        if len(new_attention) != 4:
+        if len(new_attention) != 5:
             print("Incomplete keys.", new_attention)
             return False
 
         schema_keys = ["output", "attention", "x", "y", "score"]
 
-        for key in new_attention.keys():
+        for key in new_attention:
             
             if key == "attention" and new_attention[key] == False:
                 return
@@ -444,12 +444,13 @@ class Focus:
         if f"{xy.x},{xy.y}" not in self.current_mem_keys:    
             self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
-        if not self.anchor and self.current_mem_keys:
+        elif not self.anchor and self.current_mem_keys:
             self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
 
         elif will_decay and self.anchor:
             decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
             self.current_mem = decayed_mem
+
         else:
             return
         return
