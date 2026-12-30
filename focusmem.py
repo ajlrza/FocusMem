@@ -140,9 +140,10 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
 def decay(
     current_mem: dict[str, Mem | list[Mem]], 
     anchor: dict[str, Mem | list[Mem]], 
-    xy: Coordinates, time, 
-    rate
-    ) -> dict[str, Mem | list[Mem]]:
+    xy: Coordinates, 
+    time: float, 
+    rate: float,
+    ) -> tuple[dict[str, Mem | list[Mem]], str | None]:
 
     anchor_key = list(anchor)[0]
 
@@ -153,6 +154,13 @@ def decay(
     # If anchor exists, check current score and decay
     if anchor and len(current_mem) > 1:
 
+        if anchor_key not in current_mem:
+            
+            del anchor[anchor_key]
+            anchor[f"{xy.x},{xy.y}"] = curr_val
+
+            return (current_mem, anchor)
+
         # Assume both the anchor mem and current_mem are not list by wrapping around try-except
         try:
 
@@ -160,12 +168,18 @@ def decay(
             attention = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
 
             if attention > 0:
+
                 current_mem[anchor_key].score = attention
+                anchor[anchor_key].score = attention
 
             elif attention <= 0:
+
                 current_mem.pop(anchor_key)
+                del anchor[anchor_key]
+
+                anchor[f"{xy.x},{xy.y}"] = curr_val
                 
-            return current_mem
+            return (current_mem, anchor)
             
         except AttributeError:
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
@@ -180,11 +194,17 @@ def decay(
                 new_anchor_score = decay_compute(anchor_val.score, time, rate) if mean_curr_score > anchor_val.score else anchor[anchor_key].score
 
                 if new_anchor_score > 0:
+
                     current_mem[anchor_key].score = new_anchor_score
+                    anchor[anchor_key].score = attention
 
                 elif new_anchor_score <= 0:
-                    current_mem.pop(anchor_key)
 
+                    current_mem.pop(anchor_key)
+                    del anchor[anchor_key]
+
+                    anchor[f"{xy.x},{xy.y}"] = curr_val
+                    
             elif isinstance(anchor_val, list) and isinstance(curr_val, Mem):
 
                 sample_anchor = anchor_val[0].score
@@ -199,11 +219,15 @@ def decay(
 
                         anchor_mem.score = new_anchor_score
 
+                    current_mem[anchor_key] = anchor_val
+                    anchor[anchor_key] = anchor_val
+
                 elif new_anchor_score <= 0:
                     
                     current_mem.pop(anchor_key)
+                    del anchor_val
 
-                current_mem[anchor_key] = anchor_val
+                    anchor_key = f"{xy.x},{xy.y}"
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
             elif (isinstance(curr_val, list) and isinstance(anchor_val, list)):
@@ -218,15 +242,16 @@ def decay(
                     for anchor_mem in anchor_val:
 
                         anchor_mem.score = new_anchor_score
+
+                    current_mem[anchor_key] = anchor_val
+                    anchor[anchor_key] = anchor_val
                     
                 elif new_anchor_score <= 0:
 
                     current_mem.pop(anchor_key)
-                    anchor.pop(anchor_key)
+                    del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"] = curr_val                                     
-
-                current_mem[anchor_key] = anchor[1]
+                    anchor[f"{xy.x},{xy.y}"] = curr_val                                    
 
             return current_mem
 
@@ -444,13 +469,13 @@ class Focus:
         if f"{xy.x},{xy.y}" not in self.current_mem_keys:    
             self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
+        # If there is no anchor yet and already contains stored memory
         elif not self.anchor and self.current_mem_keys:
             self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
 
         elif will_decay and self.anchor:
-            decayed_mem = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
-            self.current_mem = decayed_mem
-
+            # Decay returns the updated current mem and anchor, if anchor key doesn't actually exist, anchor is the latest attention
+            self.current_mem, self.anchor = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
         else:
             return
         return
