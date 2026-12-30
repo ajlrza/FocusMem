@@ -10,8 +10,8 @@ import datetime
 
 @dataclass(slots=True)
 class Coordinates:
-    x: int
-    y: int
+    x: float
+    y: float
 
 @dataclass(slots=True)
 class Mem():
@@ -143,7 +143,7 @@ def decay(
     xy: Coordinates, 
     time: float, 
     rate: float,
-    ) -> tuple[dict[str, Mem | list[Mem]], str | None]:
+    ) -> tuple[dict[str, Mem | list[Mem]] | None]:
 
     anchor_key = list(anchor)[0]
 
@@ -165,14 +165,14 @@ def decay(
         try:
 
             decay_anchor: bool = curr_val.score > anchor_val.score
-            attention = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
+            new_anchor_score = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
 
-            if attention > 0:
+            if new_anchor_score > 0:
 
-                current_mem[anchor_key].score = attention
-                anchor[anchor_key].score = attention
+                current_mem[anchor_key].score = new_anchor_score
+                anchor[anchor_key].score = new_anchor_score
 
-            elif attention <= 0:
+            elif new_anchor_score <= 0:
 
                 current_mem.pop(anchor_key)
                 del anchor[anchor_key]
@@ -196,7 +196,7 @@ def decay(
                 if new_anchor_score > 0:
 
                     current_mem[anchor_key].score = new_anchor_score
-                    anchor[anchor_key].score = attention
+                    anchor[anchor_key].score = new_anchor_score
 
                 elif new_anchor_score <= 0:
 
@@ -225,9 +225,9 @@ def decay(
                 elif new_anchor_score <= 0:
                     
                     current_mem.pop(anchor_key)
-                    del anchor_val
+                    del anchor[anchor_key]
 
-                    anchor_key = f"{xy.x},{xy.y}"
+                    anchor[f"{xy.x},{xy.y}"] = curr_val
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
             elif (isinstance(curr_val, list) and isinstance(anchor_val, list)):
@@ -253,10 +253,10 @@ def decay(
 
                     anchor[f"{xy.x},{xy.y}"] = curr_val                                    
 
-            return current_mem
+            return (current_mem, anchor)
 
     else:
-        return current_mem
+        return (current_mem, anchor)
 # -----------------------------------------------------------------------------------------------------------------------------
 
 class Focus:
@@ -475,7 +475,7 @@ class Focus:
 
         elif will_decay and self.anchor:
             # Decay returns the updated current mem and anchor, if anchor key doesn't actually exist, anchor is the latest attention
-            self.current_mem, self.anchor = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
+            self.current_mem, self.anchor = decay(self.current_mem, self.current_mem_keys, self.anchor, xy, self.time, self.decay_rate)
         else:
             return
         return
