@@ -458,10 +458,20 @@ class Focus:
     time: float
     decay_rate: float
     capacity: int
+    interval: float
 
-    __slots__ = ['current_mem', 'current_mem_keys', 'anchor', 'attention_count', 'time', 'decay_rate', 'capacity']
+    __slots__ = [
+        'current_mem', 
+        'current_mem_keys', 
+        'anchor', 
+        'attention_count', 
+        'time', 
+        'decay_rate', 
+        'capacity',
+        'interval'
+        ]
      
-    def __init__(self, decay_rate: float, capacity: int):
+    def __init__(self, decay_rate: float, capacity: int, interval: float):
         
         self.current_mem = {}
         self.current_mem_keys = list(self.current_mem)
@@ -470,6 +480,7 @@ class Focus:
         self.time = time.time()
         self.decay_rate = decay_rate
         self.capacity = capacity
+        self.interval = interval
 
     def attach(self, deep_memory: bool = False) -> None | str:
 
@@ -622,11 +633,14 @@ class Focus:
             print(f"{xy} is not a Coordinate object.")
             return False
 
-        will_decay: bool = False 
+        will_decay: bool = False
+        elapsed_time = time.time() 
+
+        time_interval_diff = elapsed_time - self.time
 
         # Per attention push to memory, check if memory is not empty, which means there is an anchor.
         # Check dict instead of int for less bytes from int object
-        if self.current_mem:
+        if self.current_mem and time_interval_diff >= self.interval:
             will_decay = True
 
         # Fresh memory, not yet decayable so return early.
