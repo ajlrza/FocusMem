@@ -77,10 +77,38 @@ class MemData():
         ):
             raise ValueError(f"attention and score lists must be equal in length, {attention}, {score}")
 
+
         if isinstance(attention, str) and isinstance(score, float):
-            self.atomic_data = AtomicData(attention=attention, score=score)
+
+            if not self.atomic_data and not self.cluster_data:
+                self.atomic_data = AtomicData(attention=attention, score=score)
+
+            elif self.atomic_data and self.cluster_data:
+                self.atomic_data = AtomicData(attention=attention, score=score)
+                del self.cluster_data
+
+            elif not self.atomic_data and self.cluster_data:
+                self.atomic_data = AtomicData(attention=attention, score=score)
+                del self.cluster_data
+
         elif isinstance(attention, list) and isinstance(score, list):
-            self.cluster_data = ClusterData(attention=attention, score=score)
+
+            if not self.cluster_data and self.atomic_data:
+                self.cluster_data = ClusterData(attention=attention, score=score)
+                del self.atomic_data
+                return
+
+            elif self.atomic_data and not self.cluster_data:
+                self.cluster_data = ClusterData(attention=attention, score=score)
+                del self.atomic_data
+                return
+
+            elif self.cluster_data and self.atomic_data:
+                del self.atomic_data
+
+            self.cluster_data.attention += attention
+            self.cluster_data.score += score
+
         else:
             raise TypeError
 
@@ -516,25 +544,7 @@ class Focus:
         # we will group them instead
         elif f"{xy.x},{xy.y}" in self.current_mem:
 
-            held_atomic_data: AtomicData | None = self.current_mem[f"{xy.x},{xy.y}"].atomic_data 
-            held_cluster_data: ClusterData | None = self.current_mem[f"{xy.x},{xy.y}"].cluster_data
-
-            if held_cluster_data:
-
-                self.current_mem[f"{xy.x},{xy.y}"].store(attention=attention, score=score)
-
-            elif held_atomic_data:  
-
-                init_score_cluster: list[float] = []
-                init_attn_cluster: list[str] = []
-
-                init_attn_cluster.append(held_atomic_data.attention)
-                init_score_cluster.append(held_atomic_data.score)
-
-                init_attn_cluster.append(attention)
-                init_score_cluster.append(score)
-
-                self.current_mem[f"{xy.x},{xy.y}"].store(attention=init_attn_cluster, score=init_score_cluster)
+            self.current_mem[f"{xy.x},{xy.y}"].store(attention=attention, score=score)
 
             self.attention_count += 1
             return
