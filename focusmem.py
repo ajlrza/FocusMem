@@ -14,7 +14,7 @@ class Coordinates:
     y: float
 
 @dataclass(slots=True)
-class Mem():
+class MemData():
     """
     Core data structure of FocusMem.
 
@@ -34,10 +34,78 @@ class Mem():
         ...    )
     """
 
-    context_importance: float | list[float]
-    context_relevance: float | list[float] 
-    focused_attention: str
-    score: float
+    context_importance: float 
+    context_relevance: float  
+
+    def store(self, attention: str | list[str], score: float | list[float]) -> None | Literal[False]:
+
+        # Attention and Score must be both list and list | str and float only.
+
+        tmp_score_cluster = score if isinstance(score, list) else None
+        tmp_attention_cluster = attention if isinstance(score, list) else None
+
+        tmp_score = score if isinstance(score, str) else None
+        tmp_attention = attention if isinstance(score, float) else None
+
+        # Assume the cluster lists are initiated with += than =
+        # Which broadly stores the data; either it already exists or does not
+        try:
+
+            if not tmp_score_cluster and not tmp_attention_cluster:
+                raise ValueError
+
+            elif (not tmp_score_cluster and not tmp_attention_cluster) or (not tmp_score and not tmp_attention):
+
+                cluster_type = tmp_score_cluster and tmp_attention_cluster
+                atomic_type = tmp_score and tmp_attention
+
+                print(
+                    f"{tmp_score_cluster if cluster_type and not atomic_type else tmp_score}, "
+                    f"{tmp_attention_cluster if cluster_type and not atomic_type else tmp_attention} "
+                    "are not valid data types"
+                )
+                return
+
+            self.score_cluster += tmp_score_cluster
+            self.attention_cluster += tmp_attention_cluster
+
+            del tmp_score
+            del tmp_attention
+
+            return
+        
+        # If self doesn't have cluster attributes
+        except AttributeError:
+
+            self.score_cluster = tmp_score_cluster
+            self.attention_cluster = tmp_attention_cluster
+
+            del tmp_score
+            del tmp_attention
+
+        # If self have cluster attributes but we passed non-list args
+        except ValueError:
+            self.score = tmp_score
+            self.attention = tmp_attention
+
+            del tmp_score_cluster
+            del tmp_attention_cluster
+
+        return
+
+    @property
+    def get_score(self) -> float:
+        try:
+            return self.score_cluster
+        except AttributeError:
+            return self.score
+
+    @property
+    def get_attention(self) -> str:
+        try:
+            return self.attention_cluster
+        except AttributeError:
+            return self.attention
 
 """
 The gate anchor that uses FocusMem's core mem dataclass.
@@ -414,7 +482,7 @@ class Focus:
 
         '''
             Pushing to the attention space is what makes the LLM agent remember what to remember on,
-            and rely on for context during roleplays.
+            and rely on for context during agent session.
         '''
 
         if not isinstance(xy, Coordinates):
