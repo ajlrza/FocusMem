@@ -499,7 +499,7 @@ class Focus:
         anchor_x = str(self.anchor[0].context_importance)
         anchor_y = str(self.anchor[0].context_relevance)
 
-        serialized_anchor = orjson.dumps({f"{anchor_x,anchor_y}": anchor_memdata})
+        serialized_anchor = orjson.dumps({f"{anchor_x},{anchor_y}": anchor_memdata})
         return serialized_anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
