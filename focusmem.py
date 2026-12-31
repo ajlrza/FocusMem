@@ -281,9 +281,9 @@ def decay(
                         # are the same in terms of score, from the decayed mean since we do not do single decays
 
                         # Synchronized score update
-                        anchor[anchor_key].cluster_data.score[i] = new_anchor_score
+                        anchor[anchor_key].cluster_data.score[i] = decay_compute(anchor_val_data.score[i], time, rate)
 
-                        current_mem[anchor_key].atomic_data.score = anchor_val_data
+                        current_mem[anchor_key].cluster_data.score[i] = decay_compute(anchor_val_data.score[i], time, rate)
 
                 elif new_anchor_score <= 0:
                     
@@ -317,9 +317,9 @@ def decay(
                         # are the same in terms of score, from the decayed mean since we do not do single decays
 
                         # Synchronized score update
-                        anchor[anchor_key].cluster_data.score[i] = new_anchor_score
+                        anchor[anchor_key].cluster_data.score[i] = decay_compute(anchor_val_data.score[i], time, rate)
 
-                        current_mem[anchor_key].cluster_data.score = anchor_val_data
+                        current_mem[anchor_key].cluster_data.score[i] = decay_compute(anchor_val_data.score[i], time, rate)
                     
                 elif new_anchor_score <= 0:
 
