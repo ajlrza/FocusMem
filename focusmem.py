@@ -110,13 +110,13 @@ class MemData():
         if isinstance(focused_text, str) and isinstance(score, float):
 
             if not self.atomic_data and not self.cluster_data:
-                self.atomic_data = ClusterData(attention=focused_text, score=score)
+                self.atomic_data = AtomicData(attention=focused_text, score=score)
 
             elif self.atomic_data and not self.cluster_data:
 
-                self.cluster_data = ClusterData(attention=[self.atomic_data.attention], score=[self.atomic_data.score])
+                self.cluster_data = ClusterData(attention=[self.atomic_data.focused_text], score=[self.atomic_data.score])
 
-                self.cluster_data.attention += focused_text
+                self.cluster_data.focused_text += focused_text
                 self.cluster_data.score += score
 
                 self.atomic_data = None
@@ -127,14 +127,14 @@ class MemData():
                 self.cluster_data = ClusterData(attention=focused_text, score=score)
 
             elif self.cluster_data and not self.atomic_data:
-                self.cluster_data.attention += focused_text
+                self.cluster_data.focused_text += focused_text
                 self.cluster_data.score += score
 
             else:
 
-                self.cluster_data = ClusterData(attention=[self.atomic_data.attention], score=[self.atomic_data.score])
+                self.cluster_data = ClusterData(attention=[self.atomic_data.focused_text], score=[self.atomic_data.score])
 
-                self.cluster_data.attention += focused_text
+                self.cluster_data.focused_text += focused_text
                 self.cluster_data.score += score
 
                 self.atomic_data = None
@@ -499,13 +499,13 @@ class Focus:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        extracted_anchor_memdata_atomic = self.anchor[0].atomic_data
-        extracted_anchor_memdata_cluster = self.anchor[0].cluster_data
+        if self.anchor is None:
+            return None
+
+        extracted_anchor_memdata_atomic = self.anchor[self.current_mem_keys[-1]].atomic_data
+        extracted_anchor_memdata_cluster = self.anchor[self.current_mem_keys[-1]].cluster_data
 
         anchor_memdata: AtomicData | ClusterData | None = extracted_anchor_memdata_atomic or extracted_anchor_memdata_cluster
-
-        if anchor_memdata is None:
-            return None
 
         anchor_x = str(self.anchor[0].context_importance)
         anchor_y = str(self.anchor[0].context_relevance)
@@ -513,10 +513,11 @@ class Focus:
         serialized_anchor = orjson.dumps({f"{anchor_x},{anchor_y}": anchor_memdata})
         return serialized_anchor
 
-    def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
+    def standard_process(self, agent_response: ChatCompletion) -> None | Literal[False]:
         '''
-            The LLM has a system prompt that must determine on its own whether
-            to focus on its current response, by outputting a schematic response
+            For agent responses with STANDARD_SCHEMA passed, the entire returned object
+            goes through this to carefully evaluate the attributes. The difference
+            is that, it filters and validates on singular atomic data types.
         '''
         try:
             new_attention = orjson.loads(agent_response.choices[0].message.content)
@@ -622,10 +623,121 @@ class Focus:
         self.push_attention(new_attention["output"], xy, score)
         return
 
-    def push_attention(self, attention: str, xy: Coordinates, score: float) -> None | Literal[False]:
+    def full_process(self, agent_response: ChatCompletion) -> None | Literal[False]:
 
         '''
-            Pushing to the attention space is what makes the LLM agent remember what to remember on,
+            For agent responses with FULL_SCHEMA passed, the entire returned object
+            goes through this to carefully evaluate the attributes. The difference
+            is that, it filters and validates on singular atomic data types.
+        '''
+        try:
+            new_attention = orjson.loads(agent_response.choices[0].message.content)
+        except Exception as e:
+            print(e)
+            return False
+
+        if not isinstance(new_attention, dict):
+            print(f"{new_attention} is not a dictionary object.")
+            return False
+
+        if len(new_attention) != 5:
+            print("Incomplete keys.", new_attention)
+            return False
+
+        schema_keys = ["output", "attention", "x", "y", "score"]
+
+        for key in new_attention:
+            
+            if key == "attention" and new_attention[key] == False:
+                return
+
+            elif key not in schema_keys:
+                print(f"{key} does not exist in the intended schema.")
+                return False
+
+        if (
+            not isinstance(new_attention["x"], float)
+            or
+            not isinstance(new_attention["y"], float)
+            or
+            not isinstance(new_attention["score"], float)
+        ):
+            is_x_not_float: bool = not isinstance(new_attention["x"], float)
+            is_y_not_float: bool = not isinstance(new_attention["y"], float)
+            is_score_not_float: bool = not isinstance(new_attention["score"], float)
+
+            could_be_x: Any | float = new_attention["x"] if is_x_not_float else False
+            could_be_y: Any | float = new_attention["y"] if is_y_not_float else False
+            could_be_score: Any | float = new_attention["score"] if is_score_not_float else False
+
+            print(f"{could_be_x or could_be_y or could_be_score} is not a float number.")
+
+            return False
+
+        x: Any = new_attention["x"]
+        y: Any = new_attention["y"]
+        score: Any = new_attention["score"]
+
+        try:
+
+            convert_x = float(x)
+            convert_y = float(y)
+            convert_score = float(score)
+
+            is_x_nan: bool = math.isnan(convert_x)
+            is_y_nan: bool = math.isnan(convert_y)
+            is_score_nan: bool = math.isnan(convert_score)
+
+            is_x_inf: bool = math.isinf(convert_x)
+            is_y_inf: bool = math.isinf(convert_y)
+            is_score_inf: bool = math.isinf(convert_score)
+
+            x_bad = is_x_nan or is_x_inf
+            y_bad = is_y_nan or is_y_inf
+            score_bad = is_score_nan or is_score_inf       
+
+            # Truth table filter
+
+            bad_val = None
+
+            match (bool(x_bad), bool(y_bad), bool(score_bad)):
+                case (False, True, False):
+                    bad_val = y
+                case (True, False, False):
+                    bad_val = x
+                case (False, False, True):
+                    bad_val = score
+                case (True, True, True):
+                    bad_val = (x, y, score)
+                case _:
+                    bad_val = None
+
+            if bad_val:
+                print(f"Invalid coordinate: {bad_val}")
+                return False
+
+        except Exception as e:
+            print(f"Invalid coordinate: {e}")
+            return False
+
+        if (("e" in str(x) or "E" in str(x))) or (("e" in str(y) or "E" in str(y))) or (("e" in str(score) or "E" in str(score))):
+
+            x_has_it = x if ("e" in str(x) or "E" in str(x)) else False
+            y_has_it = y if ("e" in str(y) or "E" in str(y)) else False
+            score_has_it = score if ("e" in str(score) or "E" in str(score)) else False
+
+            print(f"Exponential floating point value: {x_has_it or y_has_it or score_has_it}")
+            return False
+
+        xy: Coordinates = Coordinates(x=float(x), y=float(y))
+        
+        self.push_attention(new_attention["output"], xy, score)
+        return
+
+    def push_attention(self, focused_text: str, xy: Coordinates, score: float) -> None | Literal[False]:
+
+        '''
+            Pushing to the memdata is what makes the LLM agent remember what to remember on,
             and rely on for context during agent session.
         '''
 
@@ -653,7 +765,7 @@ class Focus:
                 cluster_data=None
             )
 
-            new_mem.store(attention=attention, score=score)
+            new_mem.store(focused_text=focused_text, score=score)
             self.current_mem[f"{xy.x},{xy.y}"] = new_mem
 
             self.attention_count += 1
@@ -662,7 +774,7 @@ class Focus:
         # we will group them instead
         elif f"{xy.x},{xy.y}" in self.current_mem:
 
-            self.current_mem[f"{xy.x},{xy.y}"].store(attention=attention, score=score)
+            self.current_mem[f"{xy.x},{xy.y}"].store(attention=focused_text, score=score)
 
             self.attention_count += 1
 
@@ -671,7 +783,7 @@ class Focus:
 
         # If there is no anchor yet and already contains stored memory
         elif not self.anchor and self.current_mem_keys:
-            self.anchor[self.current_mem_keys[0]] = self.current_mem[self.current_mem_keys[0]]
+            self.anchor[self.current_mem_keys[-1]] = self.current_mem[self.current_mem_keys[-1]]
 
         elif will_decay and self.anchor:
             # Decay returns the updated current mem and anchor, if anchor key doesn't actually exist, anchor is the latest attention
