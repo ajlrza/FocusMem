@@ -11,12 +11,12 @@ class Coordinates:
 
 @dataclass(slots=True)
 class AtomicData:
-    attention: str
+    focused_text: str
     score: float
 
 @dataclass(slots=True)
 class ClusterData:
-    attention: list[str]
+    focused_text: list[str]
     score: list[float]
 
 @dataclass(slots=True)
@@ -27,17 +27,46 @@ class MemData():
     Attributes:
         context_importance: x point, dictates how important the focused attention is
         context_relevance: y point, dictates how relevant the focused attention is
-        focused_attention: The string message as attention
-        score: Relevance score computation
+        atomic_data: if the x point and y point contain only singular attention and score
+        cluster_data: if the x point and y point intersects and aggregated or a list of attention and score is generated
 
     Examples:
 
-        >>> Mem(
-        ...      context_importance=1.5,
-        ...      context_relevance=2.3,
-        ...      focused_attention="Test",
-        ...      score=20.0,
-        ...    )
+            Starting a fresh memory with a single attention and score:
+
+            xy.x = 1.5
+            xy.y = 2.3
+
+            >>> mem = MemData(
+            ...     context_importance=xy.x,
+            ...     context_relevance=xy.y,
+            ...     atomic_data=None,
+            ...     cluster_data=None
+            ... )
+            >>> mem.store(attention="Test", score=20.0)
+            >>> mem.atomic_data
+            AtomicData(attention='Test', score=20.0)
+
+            A second write to the same coordinate clusters the memory,
+            promoting the held atomic data and appending the new entry:
+
+            >>> mem.store(attention="Test 2", score=30.0)
+            >>> mem.cluster_data
+            ClusterData(attention=['Test', 'Test 2'], score=[20.0, 30.0])
+
+            A coordinate that receives a list of attentions and scores
+            up front is clustered from the first store:
+
+            >>> mem = MemData(
+            ...     context_importance=1.5,
+            ...     context_relevance=2.3,
+            ...     atomic_data=None,
+            ...     cluster_data=None
+            ... )
+            >>> mem.store(attention=["Test", "Test 2"], score=[20.0, 30.0])
+            >>> mem.cluster_data
+            ClusterData(attention=['Test', 'Test 2'], score=[20.0, 30.0])
+ 
     """
 
     context_importance: float 
@@ -45,15 +74,15 @@ class MemData():
     atomic_data: AtomicData | None
     cluster_data: ClusterData | None
 
-    def store(self, attention: str | list[str], score: float | list[float]) -> None:
+    def store(self, focused_text: str | list[str], score: float | list[float]) -> None:
 
-        if ((not isinstance(attention, str) and not isinstance(score, float))
-            and (not isinstance(attention, list) and not isinstance(score, list))
+        if ((not isinstance(focused_text, str) and not isinstance(score, float))
+            and (not isinstance(focused_text, list) and not isinstance(score, list))
         ):
-            raise TypeError(f"attention and score are neither a str, float, or lists, {attention}, {score}")
+            raise TypeError(f"focused text and score are neither a str, float, or lists, {focused_text}, {score}")
 
-        valid_attn = isinstance(attention, str) or (
-            isinstance(attention, list) and all(isinstance(x, str) for x in attention)
+        valid_attn = isinstance(focused_text, str) or (
+            isinstance(focused_text, list) and all(isinstance(x, str) for x in focused_text)
         )
 
         valid_score = isinstance(score, float) or (
@@ -61,44 +90,54 @@ class MemData():
         )
 
         if  not (valid_attn and valid_score):
-            raise TypeError(f"attention and score are neither a str, float or list of string or float, {attention}, {score}")
+            raise TypeError(f"attention and score are neither a str, float or list of string or float, {focused_text}, {score}")
 
-        if ((not isinstance(attention, str) or not isinstance(score, float))
-            and ((not isinstance(attention, list) or not isinstance(score, list)))
+        if ((not isinstance(focused_text, str) or not isinstance(score, float))
+            and ((not isinstance(focused_text, list) or not isinstance(score, list)))
         ):
-            raise TypeError(f"attention and score must both be single values or both be equal lists, {attention}, {score}")
+            raise TypeError(f"focused_text and score must both be single values or both be equal lists, {focused_text}, {score}")
 
         if (
-            isinstance(attention, list)
+            isinstance(focused_text, list)
             and valid_attn
             and isinstance(score, list)
             and valid_score
-            and len(attention) != len(score)
+            and len(focused_text) != len(score)
         ):
-            raise ValueError(f"attention and score lists must be equal in length, {attention}, {score}")
+            raise ValueError(f"focused_text and score lists must be equal in length, {focused_text}, {score}")
 
 
-        if isinstance(attention, str) and isinstance(score, float):
+        if isinstance(focused_text, str) and isinstance(score, float):
 
-            if not self.atomic_data:
-                self.atomic_data = ClusterData(attention=attention, score=score)
-                self.cluster_data = None
-            else:
+            if not self.atomic_data and not self.cluster_data:
+                self.atomic_data = ClusterData(attention=focused_text, score=score)
+
+            elif self.atomic_data and not self.cluster_data:
+
                 self.cluster_data = ClusterData(attention=[self.atomic_data.attention], score=[self.atomic_data.score])
-                self.cluster_data.attention += attention
+
+                self.cluster_data.attention += focused_text
                 self.cluster_data.score += score
 
                 self.atomic_data = None
 
-        elif isinstance(attention, list) and isinstance(score, list):
+        elif isinstance(focused_text, list) and isinstance(score, list):
 
-            if not self.cluster_data:
-                self.cluster_data = ClusterData(attention=attention, score=score)
-            else:
-                self.cluster_data.attention += attention
+            if not self.cluster_data and not self.atomic_data:
+                self.cluster_data = ClusterData(attention=focused_text, score=score)
+
+            elif self.cluster_data and not self.atomic_data:
+                self.cluster_data.attention += focused_text
                 self.cluster_data.score += score
 
-            self.atomic_data = None
+            else:
+
+                self.cluster_data = ClusterData(attention=[self.atomic_data.attention], score=[self.atomic_data.score])
+
+                self.cluster_data.attention += focused_text
+                self.cluster_data.score += score
+
+                self.atomic_data = None
 
         else:
             raise TypeError
@@ -114,38 +153,46 @@ current_memory_space: A dictionary-based structure for coordinate mapping of mem
 
 Examples:
 
->>> {
-...     "1.5,2.3": [
-...         Mem(
-...             context_importance=1.5,
-...             context_relevance=2.3,
-...             focused_attention="Test",
+>>> current_mem
+    {
+...     "0.1,0.2": MemData(
+...         context_importance=0.1,
+...         context_relevance=0.2,
+...         atomic_data=None,
+...         cluster_data=ClusterData(
+...             focused_attention=["Test 3", "Test 4"],
+...             score=[40.0, 50.0],
+...         ),
+...     ),
+...     "1.5,2.3": MemData(
+...         context_importance=1.5,
+...         context_relevance=2.3,
+...         atomic_data=AtomicData(
+...             attention="Test",
 ...             score=20.0,
 ...         ),
-...     ],
-... },
-... {
-...     "1.5,2.3": [
-...         Mem(
-...             context_importance=1.5,
-...             context_relevance=2.3,
-...             focused_attention="Test",
-...             score=20.0,
+...         cluster_data=None,
+...     ),
+... }
+
+>>> anchor
+    {
+...     "0.1,0.2": MemData(
+...         context_importance=0.1,
+...         context_relevance=0.2,
+...         atomic_data=None,
+...         cluster_data=ClusterData(
+...             focused_attention=["Test 3", "Test 4"],
+...             score=[40.0, 50.0],
 ...         ),
-...         Mem(
-...             context_importance=1.5,
-...             context_relevance=2.3,
-...             focused_attention="Test Again",
-...             score=20.0,
-...         ),
-...     ],
-... },
+...     ),
+... }
 
 """
 
 ### Mem & CurrentMem are synonymous in documentation for better understanding, refer to them at the same time.
 
-SCHEMA = {
+STANDARD_SCHEMA = {
     "type": "json_schema",
     "json_schema": {
         "name": "attention_update",
@@ -154,14 +201,6 @@ SCHEMA = {
         "schema": {
             "type": "object",
             "properties": {
-                "output": {
-                    "type": "string",
-                    "description": "Response to user."
-                },
-                "attention": {
-                    "type": "boolean",
-                    "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context"
-                }, 
                 "x": {
                     "type": "number",
                     "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. X coordinate -> Memory Space"
@@ -170,10 +209,72 @@ SCHEMA = {
                     "type": "number",
                     "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
                 },
+                "output": {
+                    "type": "string",
+                    "description": "Response to user."
+                },
+                "attention": {
+                    "type": "boolean",
+                    "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context"
+                }, 
                 "score": {
                     "type": "number",
                     "description":  "decayable attention score based on context importance and context relevance. Must be a plain decimal between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text."
                 },
+            },
+            "required": ["output", "attention", "x", "y", "score"],
+            "additionalProperties": False,
+        }
+    }
+}
+
+FULL_SCHEMA = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "attention_update",
+        "description": "Attention to the user's message, its context relevance and importance and based on previous attention.",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. X coordinate -> Memory Space"
+                },
+                "y": {
+                    "type": "number",
+                    "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
+                },
+                "output": {
+                    "description": "Response to user.",
+                    "anyOf": [
+                        { "type": "string" },
+                        {
+                        "type": "array",
+                        "items": { "type": "string" }
+                        }
+                    ]
+                },
+                "attention": {
+                    "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context",
+                    "anyOf": [
+                        { "type": "boolean" },
+                        {
+                        "type": "array",
+                        "items": { "type": "boolean" }
+                        }
+                    ]
+                },
+                "score": {
+                    "description": "decayable attention score based on context importance and context relevance. Must be a plain decimal between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text.",
+                    "anyOf": [
+                        { "type": "number" },
+                        {
+                        "type": "array",
+                        "items": { "type": "number" }
+                        }
+                    ]
+                }
             },
             "required": ["output", "attention", "x", "y", "score"],
             "additionalProperties": False,
@@ -387,7 +488,18 @@ class Focus:
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
 
-        serialized_anchor = orjson.dumps(self.anchor)
+        extracted_anchor_memdata_atomic = self.anchor[0].atomic_data
+        extracted_anchor_memdata_cluster = self.anchor[0].cluster_data
+
+        anchor_memdata: AtomicData | ClusterData | None = extracted_anchor_memdata_atomic or extracted_anchor_memdata_cluster
+
+        if anchor_memdata is None:
+            return None
+
+        anchor_x = str(self.anchor[0].context_importance)
+        anchor_y = str(self.anchor[0].context_relevance)
+
+        serialized_anchor = orjson.dumps({f"{anchor_x,anchor_y}": anchor_memdata})
         return serialized_anchor
 
     def process(self, agent_response: ChatCompletion) -> None | Literal[False]:
@@ -539,6 +651,7 @@ class Focus:
             self.current_mem[f"{xy.x},{xy.y}"].store(attention=attention, score=score)
 
             self.attention_count += 1
+
             return
 
         if f"{xy.x},{xy.y}" not in self.current_mem_keys:    
