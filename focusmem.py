@@ -14,6 +14,16 @@ class Coordinates:
     y: float
 
 @dataclass(slots=True)
+class AtomicData:
+    attention: str
+    score: float
+
+@dataclass(slots=True)
+class ClusterData:
+    attention: list[str]
+    scoer: list[float]
+
+@dataclass(slots=True)
 class MemData():
     """
     Core data structure of FocusMem.
@@ -36,10 +46,7 @@ class MemData():
 
     context_importance: float 
     context_relevance: float  
-    atomic_attention: str | None
-    atomic_score: float | None
-    cluster_attention: list[str] | None
-    cluster_score: list[float] | None
+    data: AtomicData | ClusterData
 
     def store(self, attention: str | list[str], score: float | list[float]) -> None:
 
@@ -61,31 +68,31 @@ class MemData():
             raise TypeError(f"attention and score are neither a str, float or list of string or float, {attention}, {score}")
 
         if ((not isinstance(attention, str) or not isinstance(score, float))
-            and (not isinstance(attention, list) or not isinstance(score, list))
+            and ((not isinstance(attention, list) or not isinstance(score, list)))
         ):
-            raise TypeError(f"attention and score must both be single values or both be lists, {attention}, {score}")
+            raise TypeError(f"attention and score must both be single values or both be equal lists, {attention}, {score}")
 
-        if isinstance(attention, str) and isinstance(score, (float, int)):
-            self.atomic_attention = attention
-            self.atomic_score = score
+        if (
+            isinstance(attention, list)
+            and valid_attn
+            and isinstance(score, list)
+            and valid_score
+            and len(attention) != len(score)
+        ):
+            raise ValueError(f"attention and score lists must be equal in length, {attention}, {score}")
+
+        if isinstance(attention, str) and isinstance(score, float):
+            self.data = AtomicData(attention=attention, score=score)
         elif isinstance(attention, list) and isinstance(score, list):
-            self.cluster_attention = attention
-            self.cluster_score = score
+            self.data = ClusterData(attention=attention, score=score)
+        else:
+            raise TypeError
+
         return
 
     @property
-    def get_score(self) -> float:
-        try:
-            return self.score_cluster
-        except AttributeError:
-            return self.score
-
-    @property
-    def get_attention(self) -> str:
-        try:
-            return self.attention_cluster
-        except AttributeError:
-            return self.attention
+    def get_data(self) -> float:
+        return self.data
 
 """
 The gate anchor that uses FocusMem's core mem dataclass.
