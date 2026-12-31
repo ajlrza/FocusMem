@@ -21,7 +21,7 @@ class AtomicData:
 @dataclass(slots=True)
 class ClusterData:
     attention: list[str]
-    scoer: list[float]
+    score: list[float]
 
 @dataclass(slots=True)
 class MemData():
@@ -193,18 +193,18 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
         return decayed_current_attention
 
 def decay(
-    current_mem: dict[str, Mem | list[Mem]], 
-    anchor: dict[str, Mem | list[Mem]], 
+    current_mem: dict[str, MemData], 
+    anchor: dict[str, MemData], 
     xy: Coordinates, 
     time: float, 
     rate: float,
-    ) -> tuple[dict[str, Mem | list[Mem]] | None]:
+    ) -> tuple[dict[str, MemData]] | None:
 
     anchor_key = list(anchor)[0]
 
     anchor_val = anchor[anchor_key]
 
-    curr_val: Mem | list[Mem] = current_mem[f"{xy.x},{xy.y}"]
+    curr_val: MemData = current_mem[f"{xy.x},{xy.y}"]
 
     # If anchor exists, check current score and decay
     if anchor and len(current_mem) > 1:
@@ -216,16 +216,16 @@ def decay(
 
             return (current_mem, anchor)
 
-        # Assume both the anchor mem and current_mem are not list by wrapping around try-except
+        # Assume both the anchor mem and current_mem's memdata have atomica attention and score by wrapping around try-except
         try:
 
-            decay_anchor: bool = curr_val.score > anchor_val.score
-            new_anchor_score = decay_compute(anchor[anchor_key].score, time, rate) if decay_anchor else anchor[anchor_key].score
+            decay_anchor: bool = curr_val.data.score > anchor_val.data.score
+            new_anchor_score = decay_compute(anchor[anchor_key].data.score, time, rate) if decay_anchor else anchor[anchor_key].data.score
 
             if new_anchor_score > 0:
 
-                current_mem[anchor_key].score = new_anchor_score
-                anchor[anchor_key].score = new_anchor_score
+                current_mem[anchor_key].data.score = new_anchor_score
+                anchor[anchor_key].data.score = new_anchor_score
 
             elif new_anchor_score <= 0:
 
@@ -238,75 +238,87 @@ def decay(
             
         except AttributeError:
             # The list of mems will be decayed the same, as they're under the same context importance and relevance.
-            # Such that, their value lies within compounding the focused attention, rather than variability of scores.      
+            # Such that, their value lies within compounding the focused attention, rather than variability of scores.
+
+            curr_val_data = curr_val.data
+            anchor_val_data = anchor_val.data      
             
-            if isinstance(curr_val, list) and isinstance(anchor_val, Mem):
+            if isinstance(curr_val_data, ClusterData) and isinstance(anchor_val_data, AtomicData):
                 
-                sample_curr = curr_val[0].score
                 mean_curr_score = 0
 
-                mean_curr_score = sum(mem.score for mem in curr_val) / len(curr_val)
-                new_anchor_score = decay_compute(anchor_val.score, time, rate) if mean_curr_score > anchor_val.score else anchor[anchor_key].score
+                mean_curr_score = sum(score for score in curr_val_data.score) / len(curr_val_data.score)
+                new_anchor_score = decay_compute(anchor_val.data.score, time, rate) if mean_curr_score > anchor_val.data.score else anchor_val.data.score
+
+
+                if new_anchor_score == anchor_val_data.score:
+                    return (current_mem, anchor)
 
                 if new_anchor_score > 0:
 
-                    current_mem[anchor_key].score = new_anchor_score
-                    anchor[anchor_key].score = new_anchor_score
+                    current_mem[anchor_key].data.score = new_anchor_score
+                    anchor[anchor_key].data.score = new_anchor_score
 
                 elif new_anchor_score <= 0:
 
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"] = curr_val
+                    anchor[f"{xy.x},{xy.y}"].data = curr_val_data
                     
-            elif isinstance(anchor_val, list) and isinstance(curr_val, Mem):
+            elif isinstance(anchor_val_data, ClusterData) and isinstance(curr_val_data, AtomicData):
 
-                sample_anchor = anchor_val[0].score
+                sample_anchor = anchor_val_data.score[0]
                 mean_curr_score = 0
 
-                mean_curr_score = sum(mem for mem in anchor[anchor_key]) / len(anchor[anchor_key])
-                new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_curr_score > curr_val.score else sample_anchor
+                mean_anchor_score = sum(score for score in anchor_val_data) / len(anchor_val_data)
+                new_anchor_score = decay_compute(sample_anchor, time, rate) if mean_anchor_score > curr_val.data.score else sample_anchor
+
+                if new_anchor_score == anchor_val_data.score:
+                    return (current_mem, anchor)
 
                 if new_anchor_score > 0:
 
-                    for anchor_mem in anchor_val:
+                    for i in range(len(anchor_val_data.score)):
 
-                        anchor_mem.score = new_anchor_score
+                        anchor_val_data.score[i] = new_anchor_score
 
-                    current_mem[anchor_key] = anchor_val
-                    anchor[anchor_key] = anchor_val
+                    current_mem[anchor_key].data = anchor_val_data
+                    anchor[anchor_key].data = anchor_val_data
 
                 elif new_anchor_score <= 0:
                     
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"] = curr_val
+                    anchor[f"{xy.x},{xy.y}"].data = curr_val_data
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
-            elif (isinstance(curr_val, list) and isinstance(anchor_val, list)):
+            elif isinstance(anchor_val, ClusterData) and isinstance(curr_val_data, ClusterData):
 
-                sample_curr = curr_val[0].score
-                sample_anchor = anchor_val[0].score
+                sample_curr = curr_val_data.score[0]
+                sample_anchor = anchor_val_data.score[0]
 
                 new_anchor_score = decay_compute(sample_anchor, time, rate) if sample_curr > sample_anchor else sample_anchor
 
+                if new_anchor_score == sample_anchor:
+                    return (current_mem, anchor)
+
                 if new_anchor_score > 0:
 
-                    for anchor_mem in anchor_val:
+                    for i in range(len(anchor_val_data.score)):
 
-                        anchor_mem.score = new_anchor_score
+                        anchor_val_data.score[i] = new_anchor_score
 
-                    current_mem[anchor_key] = anchor_val
-                    anchor[anchor_key] = anchor_val
+                    current_mem[anchor_key].data = anchor_val_data
+                    anchor[anchor_key].data = anchor_val_data
                     
                 elif new_anchor_score <= 0:
 
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"] = curr_val                                    
+                    anchor[f"{xy.x},{xy.y}"].data = curr_val_data                                   
 
             return (current_mem, anchor)
 
@@ -316,9 +328,9 @@ def decay(
 
 class Focus:
 
-    current_mem: dict[str, Mem | list[Mem]]
+    current_mem: dict[str, MemData]
     current_mem_keys: list
-    anchor: dict[str, Mem | list[Mem]]
+    anchor: dict[str, MemData]
     attention_count: int
     time: float
     decay_rate: float
@@ -486,11 +498,13 @@ class Focus:
         # Fresh memory, not yet decayable so return early.
         if f"{xy.x},{xy.y}" not in self.current_mem:
 
-            self.current_mem[f"{xy.x},{xy.y}"] = Mem(
+            self.current_mem[f"{xy.x},{xy.y}"] = MemData(
                 context_importance=xy.x,
                 context_relevance=xy.y,
-                focused_attention=attention,
-                score=score
+                data=AtomicData(
+                    focused_attention=attention,
+                    score=score
+                )
             )
             self.attention_count += 1
 
@@ -498,24 +512,38 @@ class Focus:
         # we will group them instead
         elif f"{xy.x},{xy.y}" in self.current_mem:
 
-            orig_holder = self.current_mem[f"{xy.x},{xy.y}"]
+            orig_holder = self.current_mem[f"{xy.x},{xy.y}"].data
 
-            new_mem = Mem(
+            new_mem = MemData(
                 context_importance=xy.x,
                 context_relevance=xy.y,
-                focused_attention=attention,
-                score=score
+                data=ClusterData(
+                    focused_attention=[attention],
+                    score=[score]
+                )
             )
 
-            if isinstance(orig_holder, list):
-                orig_holder.append(new_mem)
+            if isinstance(orig_holder, ClusterData):
 
-            elif isinstance(orig_holder, Mem):   
-                merged: list[Mem] = []
-                merged.append(orig_holder)
-                
-                merged.append(new_mem)
-                orig_holder = merged
+                orig_holder.attention.append(attention)
+                orig_holder.score.append(score)
+
+            elif isinstance(orig_holder, AtomicData):  
+
+                init_score_cluster: list[float] = []
+                init_attn_cluster: list[str] = []
+
+                init_score_cluster.append(orig_holder.score)
+                init_attn_cluster.append(orig_holder.attention)
+
+
+                init_score_cluster.append(score)
+                init_attn_cluster.append(attention)
+
+                orig_holder = ClusterData(
+                    attention=init_attn_cluster,
+                    score=init_score_cluster
+                )
 
             self.current_mem[f"{xy.x},{xy.y}"] = orig_holder
 
