@@ -80,34 +80,25 @@ class MemData():
 
         if isinstance(attention, str) and isinstance(score, float):
 
-            if not self.atomic_data and not self.cluster_data:
-                self.atomic_data = AtomicData(attention=attention, score=score)
+            if not self.atomic_data:
+                self.atomic_data = ClusterData(attention=attention, score=score)
+                self.cluster_data = None
+            else:
+                self.cluster_data = ClusterData(attention=[self.atomic_data.attention], score=[self.atomic_data.score])
+                self.cluster_data.attention += attention
+                self.cluster_data.score += score
 
-            elif self.atomic_data and self.cluster_data:
-                self.atomic_data = AtomicData(attention=attention, score=score)
-                del self.cluster_data
-
-            elif not self.atomic_data and self.cluster_data:
-                self.atomic_data = AtomicData(attention=attention, score=score)
-                del self.cluster_data
+                self.atomic_data = None
 
         elif isinstance(attention, list) and isinstance(score, list):
 
-            if not self.cluster_data and self.atomic_data:
+            if not self.cluster_data:
                 self.cluster_data = ClusterData(attention=attention, score=score)
-                del self.atomic_data
-                return
+            else:
+                self.cluster_data.attention += attention
+                self.cluster_data.score += score
 
-            elif self.atomic_data and not self.cluster_data:
-                self.cluster_data = ClusterData(attention=attention, score=score)
-                del self.atomic_data
-                return
-
-            elif self.cluster_data and self.atomic_data:
-                del self.atomic_data
-
-            self.cluster_data.attention += attention
-            self.cluster_data.score += score
+            self.atomic_data = None
 
         else:
             raise TypeError
@@ -529,15 +520,16 @@ class Focus:
         # Fresh memory, not yet decayable so return early.
         if f"{xy.x},{xy.y}" not in self.current_mem:
 
-            self.current_mem[f"{xy.x},{xy.y}"] = MemData(
+            new_mem = MemData(
                 context_importance=xy.x,
                 context_relevance=xy.y,
-                atomic_data=AtomicData(
-                    attention=attention,
-                    score=score
-                ),
+                atomic_data=None,
                 cluster_data=None
             )
+
+            new_mem.store(attention=attention, score=score)
+            self.current_mem[f"{xy.x},{xy.y}"] = new_mem
+
             self.attention_count += 1
 
         # An instance if the llm judges it the same as the other,
