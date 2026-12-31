@@ -36,61 +36,41 @@ class MemData():
 
     context_importance: float 
     context_relevance: float  
+    atomic_attention: str | None
+    atomic_score: float | None
+    cluster_attention: list[str] | None
+    cluster_score: list[float] | None
 
-    def store(self, attention: str | list[str], score: float | list[float]) -> None | Literal[False]:
+    def store(self, attention: str | list[str], score: float | list[float]) -> None:
 
-        # Attention and Score must be both list and list | str and float only.
 
-        tmp_score_cluster = score if isinstance(score, list) else None
-        tmp_attention_cluster = attention if isinstance(score, list) else None
+        if ((not isinstance(attention, str) and not isinstance(score, float))
+            and (not isinstance(attention, list) and not isinstance(score, list))
+        ):
+            raise TypeError(f"attention and score are neither a str, float, or lists, {attention}, {score}")
 
-        tmp_score = score if isinstance(score, str) else None
-        tmp_attention = attention if isinstance(score, float) else None
+        valid_attn = isinstance(attention, str) or (
+            isinstance(attention, list) and all(isinstance(x, str) for x in attention)
+        )
 
-        # Assume the cluster lists are initiated with += than =
-        # Which broadly stores the data; either it already exists or does not
-        try:
+        valid_score = isinstance(score, float) or (
+            isinstance(score, list) and all(isinstance(x, float) for x in score)
+        )
 
-            if not tmp_score_cluster and not tmp_attention_cluster:
-                raise ValueError
+        if  not (valid_attn and valid_score):
+            raise TypeError(f"attention and score are neither a str, float or list of string or float, {attention}, {score}")
 
-            elif (not tmp_score_cluster and not tmp_attention_cluster) or (not tmp_score and not tmp_attention):
+        if ((not isinstance(attention, str) or not isinstance(score, float))
+            and (not isinstance(attention, list) or not isinstance(score, list))
+        ):
+            raise TypeError(f"attention and score must both be single values or both be lists, {attention}, {score}")
 
-                cluster_type = tmp_score_cluster and tmp_attention_cluster
-                atomic_type = tmp_score and tmp_attention
-
-                print(
-                    f"{tmp_score_cluster if cluster_type and not atomic_type else tmp_score}, "
-                    f"{tmp_attention_cluster if cluster_type and not atomic_type else tmp_attention} "
-                    "are not valid data types"
-                )
-                return
-
-            self.score_cluster += tmp_score_cluster
-            self.attention_cluster += tmp_attention_cluster
-
-            del tmp_score
-            del tmp_attention
-
-            return
-        
-        # If self doesn't have cluster attributes
-        except AttributeError:
-
-            self.score_cluster = tmp_score_cluster
-            self.attention_cluster = tmp_attention_cluster
-
-            del tmp_score
-            del tmp_attention
-
-        # If self have cluster attributes but we passed non-list args
-        except ValueError:
-            self.score = tmp_score
-            self.attention = tmp_attention
-
-            del tmp_score_cluster
-            del tmp_attention_cluster
-
+        if isinstance(attention, str) and isinstance(score, (float, int)):
+            self.atomic_attention = attention
+            self.atomic_score = score
+        elif isinstance(attention, list) and isinstance(score, list):
+            self.cluster_attention = attention
+            self.cluster_score = score
         return
 
     @property
