@@ -652,8 +652,6 @@ class Focus:
 
             self.attention_count += 1
 
-            return
-
         if f"{xy.x},{xy.y}" not in self.current_mem_keys:    
             self.current_mem_keys.append(f"{xy.x},{xy.y}")
 
