@@ -1,11 +1,7 @@
 import time, math, orjson, os
-
 from typing import Literal, Any
-
 from oai_template import ChatCompletion
-
 from dataclasses import dataclass
-
 import datetime
 
 @dataclass(slots=True)
@@ -50,7 +46,6 @@ class MemData():
     cluster_data: ClusterData | None
 
     def store(self, attention: str | list[str], score: float | list[float]) -> None:
-
 
         if ((not isinstance(attention, str) and not isinstance(score, float))
             and (not isinstance(attention, list) and not isinstance(score, list))
@@ -257,7 +252,7 @@ def decay(
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"].atomic_data.score = curr_val_data
+                    anchor[f"{xy.x},{xy.y}"] = curr_val
                     
             elif isinstance(anchor_val_data, ClusterData) and isinstance(curr_val_data, AtomicData):
 
@@ -290,7 +285,7 @@ def decay(
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"].atomic_data= curr_val_data
+                    anchor[f"{xy.x},{xy.y}"] = curr_val
                 
             # If both anchor mem and current_mem are lists, branch by their list of Mem count
             elif isinstance(anchor_val_data, ClusterData) and isinstance(curr_val_data, ClusterData):
@@ -326,7 +321,7 @@ def decay(
                     current_mem.pop(anchor_key)
                     del anchor[anchor_key]
 
-                    anchor[f"{xy.x},{xy.y}"].cluster_data = curr_val_data                                   
+                    anchor[f"{xy.x},{xy.y}"] = curr_val
 
             return (current_mem, anchor)
 
@@ -361,7 +356,7 @@ class Focus:
         if len(self.current_mem) > self.capacity:
 
             self.current_mem.pop(self.current_mem_keys[0])
-            self.current_mem_keys.pop()
+            self.current_mem_keys.pop(0)
 
         if not self.current_mem:
             # If none, gate object should skip adding it to the API schema.
@@ -510,9 +505,10 @@ class Focus:
                 context_importance=xy.x,
                 context_relevance=xy.y,
                 atomic_data=AtomicData(
-                    focused_attention=attention,
+                    attention=attention,
                     score=score
-                )
+                ),
+                cluster_data=None
             )
             self.attention_count += 1
 
@@ -552,7 +548,7 @@ class Focus:
 
         elif will_decay and self.anchor:
             # Decay returns the updated current mem and anchor, if anchor key doesn't actually exist, anchor is the latest attention
-            self.current_mem, self.anchor = decay(self.current_mem, self.current_mem_keys, self.anchor, xy, self.time, self.decay_rate)
+            self.current_mem, self.anchor = decay(self.current_mem, self.anchor, xy, self.time, self.decay_rate)
         else:
             return
         return
@@ -598,7 +594,7 @@ class Focus:
             try:
                 with open(json_file_path, 'wb') as json_write:
 
-                    converted_curr_mem = orjson.dumps(obj=history_json_file, option=orjson.OPT_INDENT_2)
+                    converted_curr_mem = orjson.dumps(history_json_file, option=orjson.OPT_INDENT_2)
 
                     json_write.write(converted_curr_mem)
                     json_write.close()
@@ -619,7 +615,7 @@ class Focus:
         else:
             with open(json_file_path, 'wb') as json_file_create_file:
 
-                json_mem = orjson.dumps(obj=self.current_mem, option=orjson.OPT_INDENT_2)
+                json_mem = orjson.dumps(self.current_mem, option=orjson.OPT_INDENT_2)
 
                 json_file_create_file.write(json_mem)
                 json_file_create_file.close()
