@@ -55,10 +55,10 @@ You can also set up the capacity of how much the memory should store, blocking o
 capacity that is greater than or equal to it. The set interval also ensures that, your decay computation is 
 controllable.
 
-There is also a STANDARD_SCHEMA and FULL_SCHEMA that offers more composition for each stored focused_text, 
-attention booleans, and scores. With STANDARD_SCHEMA, the only constraint is that focused_text, attention, and
+There is also a ```STANDARD_SCHEMA``` and ```FULL_SCHEMA``` that offers more composition for each stored focused_text, 
+attention booleans, and scores. With ```STANDARD_SCHEMA```, the only constraint is that focused_text, attention, and
 scores are all atomic data types. This is suitable for token preservation (if using cloud API) or memory preservation
-(if offline inference). The FULL_SCHEMA is suitable to provide fuller context to the agent, with the token/memory tradeoffs
+(if offline inference). The ```FULL_SCHEMA``` is suitable to provide fuller context to the agent, with the token/memory tradeoffs
 as earlier. 
 
 You can also store the in-memory data to a JSON file by using push_attention() which automatically fallbacks
@@ -232,3 +232,6 @@ None
 
 > [!NOTE]
 > **FocusMem Usage:** FocusMem offers the Focus class and can be used wherever, as long as ```.attach()``` is called and added within the agent's and are not coming from the user itself. Meaning, ```.attach()``` must be glued onto the LLM layer of your software or agent, rather than onto the user's since this could cause an intention mismatch for FocusMem use-case.
+
+> [!NOTE]
+> I had Claude to debug some runtime errors, which I overlooked but verified. None of the code was vibe-coded, however I did use some code snippets, applied them, and modified. Concepts and mechanisms were stress-tested by Claude & Mistral which helped me in debugging/implementing better
