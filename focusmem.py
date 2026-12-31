@@ -170,7 +170,7 @@ SCHEMA = {
 # -----------------------------------------------------------------------------------------------------------------------------
 
 
-def decay_compute(current_attention_score: float, last_timestamp: float, decay_rate: float) -> float:
+def decay_compute(attention_score: float, last_timestamp: float, decay_rate: float) -> float:
         """
         Applies exponential decay to the working memory based on elapsed time.
         """
@@ -180,12 +180,12 @@ def decay_compute(current_attention_score: float, last_timestamp: float, decay_r
 
         if time_delta_seconds <= 0:
             print("Elapsed time does not warrant exponential decay yet.")
-            return current_attention_score
+            return attention_score
 
         elif time_delta_seconds > 0:
             decay_factor = math.exp(-decay_rate * time_delta_seconds)
 
-        decayed_current_attention = current_attention_score * decay_factor
+        decayed_current_attention = attention_score * decay_factor
         
         return decayed_current_attention
 
@@ -195,7 +195,7 @@ def decay(
     xy: Coordinates, 
     time: float, 
     rate: float,
-    ) -> tuple[dict[str, MemData]] | None:
+    ) -> tuple[dict[str, MemData], dict[str, MemData]]:
 
     anchor_key = list(anchor)[0]
 
@@ -509,7 +509,7 @@ class Focus:
             self.current_mem[f"{xy.x},{xy.y}"] = MemData(
                 context_importance=xy.x,
                 context_relevance=xy.y,
-                data=AtomicData(
+                atomic_data=AtomicData(
                     focused_attention=attention,
                     score=score
                 )
@@ -525,10 +525,7 @@ class Focus:
 
             if held_cluster_data:
 
-                held_cluster_data.attention.append(attention)
-                held_cluster_data.score.append(score)
-
-                self.current_mem[f"{xy.x},{xy.y}"].atomic_data = held_atomic_data
+                self.current_mem[f"{xy.x},{xy.y}"].store(attention=attention, score=score)
 
             elif held_atomic_data:  
 
@@ -541,12 +538,7 @@ class Focus:
                 init_attn_cluster.append(attention)
                 init_score_cluster.append(score)
 
-                held_cluster_data = ClusterData(
-                    attention=init_attn_cluster,
-                    score=init_score_cluster
-                )
-
-                self.current_mem[f"{xy.x},{xy.y}"].atomic_data = held_atomic_data
+                self.current_mem[f"{xy.x},{xy.y}"].store(attention=init_attn_cluster, score=init_score_cluster)
 
             self.attention_count += 1
             return
