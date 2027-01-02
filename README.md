@@ -1,4 +1,7 @@
+<img src="./logo.png"/>
+
 # FocusMem
+
 A lightweight memory layer for agents. Your agent filters what’s worth keeping from each turn, and a bounded working memory decays old items and builds a focused context for the agent interaction, so prompts don’t grow with the conversation and establish realism with real-life conversation attention & working memory
 
 # FocusMem: Dev Workflow Guide
