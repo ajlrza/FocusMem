@@ -246,34 +246,19 @@ FULL_SCHEMA = {
                     "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
                 },
                 "output": {
-                    "description": "Response to user.",
-                    "anyOf": [
-                        { "type": "string" },
-                        {
-                        "type": "array",
-                        "items": { "type": "string" }
-                        }
-                    ]
+                     "type": "array",
+                     "items": { "type": "string" }
                 },
                 "attention": {
+                    "type": "array",
+                    "items": { "type": "boolean" },
                     "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context",
-                    "anyOf": [
-                        { "type": "boolean" },
-                        {
-                        "type": "array",
-                        "items": { "type": "boolean" }
-                        }
-                    ]
+                    
                 },
                 "score": {
                     "description": "decayable attention score based on context importance and context relevance. Must be a plain decimal between 0.00 and 1.00 (e.g., 0.55). Do not use scientific notation, NaN, or text.",
-                    "anyOf": [
-                        { "type": "number" },
-                        {
-                        "type": "array",
-                        "items": { "type": "number" }
-                        }
-                    ]
+                    "type": "array",
+                    "items": { "type": "number" }
                 }
             },
             "required": ["output", "attention", "x", "y", "score"],
